@@ -80,6 +80,14 @@
   background: transparent;
 }
 
+.app-sidebar {
+  scrollbar-width: none;
+}
+
+.app-sidebar::-webkit-scrollbar {
+  display: none;
+}
+
 body {
   margin: 0;
   overflow-x: hidden;

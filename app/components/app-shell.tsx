@@ -134,7 +134,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClick={() => setMobileNavOpen(false)}
         />
       )}
-      <aside className={`fixed inset-y-0 left-0 z-50 flex w-[min(84vw,292px)] flex-col isolate overflow-x-hidden overflow-y-auto border-r border-white/[0.06] bg-[#10251e] text-slate-200 transition-transform duration-200 lg:w-[264px] lg:translate-x-0 ${
+      <aside className={`app-sidebar fixed inset-y-0 left-0 z-50 flex w-[min(84vw,292px)] flex-col isolate overflow-x-hidden overflow-y-auto border-r border-white/[0.06] bg-[#10251e] text-slate-200 transition-transform duration-200 lg:w-[264px] lg:overflow-y-hidden lg:translate-x-0 ${
         mobileNavOpen ? "translate-x-0" : "-translate-x-full"
       }`}>
         <Image
