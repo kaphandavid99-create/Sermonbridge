@@ -17,7 +17,6 @@ import {
   MonitorUp,
   Moon,
   Settings,
-  ShieldCheck,
   SlidersHorizontal,
   Sun,
 } from "lucide-react";
@@ -47,7 +46,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [projectorStatus, setProjectorStatus] = useState("");
   const [theme, setTheme] = useState<"light" | "dark">("light");
-  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [platformLogo, setPlatformLogo] = useState<string | null>(null);
   useEffect(() => {
     for (const item of navItems) router.prefetch(item.href);
@@ -106,24 +104,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         console.error("Could not load Sermon Bridge branding.", error);
       }
     };
-    const loadAdminAccess = async () => {
-      try {
-        const response = await fetch("/api/admin/session", { cache: "no-store" });
-        if (!response.ok) {
-          if (active) setIsSuperAdmin(false);
-          if (response.status !== 401 && response.status !== 403 && response.status !== 503) {
-            throw new Error("Could not check super-admin access.");
-          }
-          return;
-        }
-        const data = await response.json() as { isAdmin?: unknown };
-        if (active) setIsSuperAdmin(data.isAdmin === true);
-      } catch (error) {
-        console.error("Could not check super-admin access.", error);
-      }
-    };
     void loadBranding();
-    void loadAdminAccess();
     window.addEventListener("sermonbridge-branding-updated", loadBranding);
     return () => {
       active = false;
@@ -140,10 +121,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
     setTheme(nextTheme);
   }
-  const visibleNavItems = isSuperAdmin
-    ? [...navItems, { href: "/admin", label: "Super Admin", icon: ShieldCheck }]
-    : navItems;
-  const pageTitle = pathname.startsWith("/admin") ? "Super Admin" : visibleNavItems.find((item) =>
+  const pageTitle = navItems.find((item) =>
     item.href === "/" ? pathname === "/" : pathname.startsWith(item.href),
   )?.label ?? "Sermon Bridge";
 
@@ -184,7 +162,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="px-6 pb-2 pt-7 text-[9px] font-bold uppercase tracking-[0.2em] text-[#7f9486]">Your workspace</div>
         <nav className="flex-1 space-y-1 px-3">
-          {visibleNavItems.map((item) => {
+          {navItems.map((item) => {
             const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
             const Icon = item.icon;
             return (

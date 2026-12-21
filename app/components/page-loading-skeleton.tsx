@@ -256,7 +256,7 @@ export function PageLoadingSkeleton({ pathname }: PageLoadingSkeletonProps) {
   const isLive = pathname.startsWith("/live");
   const isMedia = pathname.startsWith("/media");
   const isBible = pathname.startsWith("/bible");
-  const isSettings = pathname.startsWith("/settings") || pathname.startsWith("/admin");
+  const isSettings = pathname.startsWith("/settings");
   const contentWidth = isBible ? "max-w-[1080px]" : "max-w-[1440px]";
 
   return (

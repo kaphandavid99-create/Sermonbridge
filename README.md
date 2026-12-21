@@ -54,32 +54,16 @@ Copy `.env.example` to `.env.local` and add credentials later:
 - `NEON_DATABASE_URL`: optional cloud synchronization
 - `DEEPGRAM_API_KEY`: Deepgram streaming speech recognition
 - `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`: private Cloudflare R2 storage for sermon audio and uploaded media. The token needs Object Read & Write access to the configured bucket. `R2_ENDPOINT` is optional and defaults from the account ID; `R2_REGION` defaults to `auto`.
-- `AUTH_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, and `AUTH_GOOGLE_SECRET`: Google OAuth for the restricted super-admin dashboard.
 
 API.Bible requests run on the server. Licensed text is fetched when searched and is not imported into SQLite or stored in browser localStorage. Search results display the copyright notice returned by API.Bible. No credential is stored in browser code or localStorage.
 
 On the live page, enable **Save sermon audio to Cloudflare R2** before starting a service to record audio. Recording is off by default and uploads through the app server after you stop; keep the page open until upload finishes. Recordings are stored in the private R2 bucket and can be downloaded from **History**. Uploads are limited to 250 MB and do not require an R2 CORS policy.
 
-### Platform media and super-admin access
-
-The `/admin` dashboard and its management APIs require a Google account with a verified email matching `kaphandavid99@gmail.com`. To configure sign-in:
-
-1. In Google Cloud Console, create an OAuth client ID with application type **Web application**.
-2. Add `http://localhost:3000` as an authorized JavaScript origin for local development.
-3. Add `http://localhost:3000/api/auth/callback/google` as an authorized redirect URI. Add the equivalent HTTPS callback URI for each production domain.
-4. Copy `.env.example` to `.env.local`, then set `AUTH_URL` to the app origin, `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` to the client credentials, and `AUTH_SECRET` to a new random secret. Generate one with:
-
-   ```powershell
-   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
-   ```
-
-5. If the Google OAuth consent screen is in testing mode, add `kaphandavid99@gmail.com` as a test user. Restart the app after changing `.env.local`.
+### Platform media and administration
 
 The platform's **Media Library** page is available to all users. Anyone using the platform can upload or delete JPEG, PNG, WebP, GIF, MP4, WebM, and MOV files (up to 250 MB each) and send them to the open projector output. Since this page is open to platform users, anyone who can reach the app can also manage its media and use R2 storage. Videos start muted; use the video controls on the projector to enable sound. Media files are private in R2 and are played using short-lived signed URLs. The media catalog and logo selection are stored in `.data/sermonbridge.sqlite`, so keep that directory persistent and backed up.
 
-The super-admin dashboard shows platform service status and is the only place to upload the navigation logo. Logo changes still require the verified super-admin Google account.
-
-The dashboard stays locked if OAuth is not configured. Never expose OAuth or R2 credentials with `NEXT_PUBLIC_` variables or share them in chat.
+The super-admin dashboard and its management API endpoints are disabled. There is no Google sign-in or in-app admin logo management. Never expose R2 credentials with `NEXT_PUBLIC_` variables or share them in chat.
 
 ## Offline status
 
