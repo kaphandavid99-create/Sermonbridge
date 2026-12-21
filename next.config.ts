@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  distDir: ".next-sermonbridge",
+  distDir: process.env.VERCEL ? ".next" : ".next-sermonbridge",
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
