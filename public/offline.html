@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#17352b">
+    <title>Sermon Bridge · Offline</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Georgia, "Times New Roman", serif;
+        background: #f4f2eb;
+        color: #1b2b24;
+      }
+      * { box-sizing: border-box; }
+      body {
+        display: grid;
+        min-height: 100vh;
+        margin: 0;
+        padding: 24px;
+        place-items: center;
+      }
+      main {
+        width: min(100%, 520px);
+        padding: 38px;
+        border: 1px solid #e7e3d8;
+        border-radius: 24px;
+        background: #fffefa;
+        box-shadow: 0 18px 48px rgba(27, 45, 36, 0.08);
+        text-align: center;
+      }
+      img { width: 96px; height: 64px; object-fit: contain; }
+      p { color: #657168; line-height: 1.7; }
+      a {
+        display: inline-flex;
+        margin-top: 12px;
+        padding: 12px 18px;
+        border-radius: 12px;
+        background: #17352b;
+        color: #fff;
+        font-family: Arial, sans-serif;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root { color-scheme: dark; background: #111914; color: #e8eee9; }
+        main { border-color: #35443a; background: #1b2720; }
+        p { color: #a4b0a7; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/logo.jpeg" alt="Sermon Bridge">
+      <h1>You’re offline</h1>
+      <p>Previously visited pages may still be available. Live translation and other services that need a server will resume when you reconnect.</p>
+      <a href="/">Return to Overview</a>
+    </main>
+  </body>
+</html>

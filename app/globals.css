@@ -1,0 +1,291 @@
+@import "tailwindcss";
+@source not "../.data";
+
+@theme {
+  --color-slate-50: #f8f7f2;
+  --color-slate-100: #f0eee6;
+  --color-slate-200: #e5e2d8;
+  --color-slate-300: #d3d0c6;
+  --color-slate-400: #a7a69c;
+  --color-slate-500: #777a70;
+  --color-slate-600: #5d645b;
+  --color-slate-700: #424d46;
+  --color-slate-800: #293a32;
+  --color-slate-900: #192b23;
+  --color-slate-950: #101c17;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+}
+
+:root {
+  --forest: #17352b;
+  --forest-deep: #10251e;
+  --brass: #c5a56a;
+  --paper: #f4f2eb;
+  --ink: #1b2b24;
+  --app-background: #f4f2eb;
+  --app-surface: #fffefa;
+  --app-surface-muted: #faf9f5;
+  --app-header: #faf9f5;
+  --app-foreground: #1b2b24;
+  --app-muted: #657168;
+  --app-border: #e7e3d8;
+  --scrollbar-thumb: #ad9662;
+  --scrollbar-thumb-hover: #d6bd86;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --paper: #111914;
+  --ink: #e8eee9;
+  --app-background: #111914;
+  --app-surface: #1b2720;
+  --app-surface-muted: #202d25;
+  --app-header: #151f19;
+  --app-foreground: #e8eee9;
+  --app-muted: #a4b0a7;
+  --app-border: #35443a;
+  --scrollbar-thumb: #839b86;
+  --scrollbar-thumb-hover: #d6bd86;
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--scrollbar-thumb-hover), var(--scrollbar-thumb));
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+body {
+  margin: 0;
+  overflow-x: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-projector-marcellus), Georgia, "Times New Roman", serif;
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+[class~="text-[9px]"],
+[class~="text-[10px]"],
+[class~="text-[11px]"] {
+  font-size: 0.75rem !important;
+}
+
+html[data-theme="dark"] .app-shell {
+  --color-white: #1b2720;
+  --color-slate-50: #17211b;
+  --color-slate-100: #202d25;
+  --color-slate-200: #35443a;
+  --color-slate-300: #4a594f;
+  --color-slate-400: #9aa79d;
+  --color-slate-500: #aeb9b0;
+  --color-slate-600: #bdc8c0;
+  --color-slate-700: #ced7d0;
+  --color-slate-800: #dce4de;
+  --color-slate-900: #e8eee9;
+  --color-slate-950: #f5f8f5;
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] .app-shell [class~="bg-[#fffefa]"],
+html[data-theme="dark"] .app-shell [class~="bg-[#fff]"] {
+  background-color: var(--app-surface) !important;
+}
+
+html[data-theme="dark"] .app-shell [class~="bg-[#faf9f5]"],
+html[data-theme="dark"] .app-shell [class~="bg-[#faf9f4]"],
+html[data-theme="dark"] .app-shell [class~="bg-[#fbfaf6]"],
+html[data-theme="dark"] .app-shell [class~="bg-[#f8f7f2]"],
+html[data-theme="dark"] .app-shell [class~="bg-[#f7faf8]"],
+html[data-theme="dark"] .app-shell [class~="bg-[#f3f0e6]"],
+html[data-theme="dark"] .app-shell [class~="bg-[#f2efe5]"],
+html[data-theme="dark"] .app-shell [class~="bg-[#f1ebdc]"],
+html[data-theme="dark"] .app-shell [class~="bg-[#edf1ea]"],
+html[data-theme="dark"] .app-shell [class~="bg-[#edf2eb]"],
+html[data-theme="dark"] .app-shell [class~="bg-[#f3f1e9]"],
+html[data-theme="dark"] .app-shell [class~="bg-[#f0eee6]"],
+html[data-theme="dark"] .app-shell [class~="bg-[#eeece3]"] {
+  background-color: var(--app-surface-muted) !important;
+}
+
+html[data-theme="dark"] .app-shell [class~="text-white"] {
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .app-shell [class~="text-[#1b2b24]"],
+html[data-theme="dark"] .app-shell [class~="text-[#17352b]"],
+html[data-theme="dark"] .app-shell [class~="text-[#1a3529]"],
+html[data-theme="dark"] .app-shell [class~="text-[#203b2e]"],
+html[data-theme="dark"] .app-shell [class~="text-[#23372c]"],
+html[data-theme="dark"] .app-shell [class~="text-[#26392e]"],
+html[data-theme="dark"] .app-shell [class~="text-[#293a32]"],
+html[data-theme="dark"] .app-shell [class~="text-[#334238]"],
+html[data-theme="dark"] .app-shell [class~="text-[#3d4c40]"],
+html[data-theme="dark"] .app-shell [class~="text-[#435047]"],
+html[data-theme="dark"] .app-shell [class~="text-[#445248]"],
+html[data-theme="dark"] .app-shell [class~="text-[#52645a]"],
+html[data-theme="dark"] .app-shell [class~="text-[#566258]"],
+html[data-theme="dark"] .app-shell [class~="text-[#5b7561]"],
+html[data-theme="dark"] .app-shell [class~="text-[#5e695f]"] {
+  color: #dce4de !important;
+}
+
+html[data-theme="dark"] .app-shell [class~="text-[#657168]"],
+html[data-theme="dark"] .app-shell [class~="text-[#667168]"],
+html[data-theme="dark"] .app-shell [class~="text-[#667768]"],
+html[data-theme="dark"] .app-shell [class~="text-[#737f74]"],
+html[data-theme="dark"] .app-shell [class~="text-[#777f74]"],
+html[data-theme="dark"] .app-shell [class~="text-[#7c8378]"],
+html[data-theme="dark"] .app-shell [class~="text-[#858b80]"],
+html[data-theme="dark"] .app-shell [class~="text-[#92978d]"],
+html[data-theme="dark"] .app-shell [class~="text-[#92998e]"],
+html[data-theme="dark"] .app-shell [class~="text-[#969a90]"],
+html[data-theme="dark"] .app-shell [class~="text-[#9a9d93]"],
+html[data-theme="dark"] .app-shell [class~="text-[#999d94]"],
+html[data-theme="dark"] .app-shell [class~="text-[#9a927d]"],
+html[data-theme="dark"] .app-shell [class~="text-[#9c8b66]"],
+html[data-theme="dark"] .app-shell [class~="text-[#9d8b63]"],
+html[data-theme="dark"] .app-shell [class~="text-[#a3a59b]"] {
+  color: #aeb9b0 !important;
+}
+
+html[data-theme="dark"] .app-shell [class~="text-[#8e784d]"],
+html[data-theme="dark"] .app-shell [class~="text-[#8f7a4e]"],
+html[data-theme="dark"] .app-shell [class~="text-[#9c804e]"] {
+  color: #ddc58e !important;
+}
+
+html[data-theme="dark"] .app-shell [class~="text-[#597360]"],
+html[data-theme="dark"] .app-shell [class~="text-[#68836c]"],
+html[data-theme="dark"] .app-shell [class~="text-[#69826c]"],
+html[data-theme="dark"] .app-shell [class~="text-[#718a76]"],
+html[data-theme="dark"] .app-shell [class~="text-[#8b9287]"] {
+  color: #b6c8b8 !important;
+}
+
+html[data-theme="dark"] .app-shell [class~="border-[#e7e3d8]"],
+html[data-theme="dark"] .app-shell [class~="border-[#e5e2d8]"],
+html[data-theme="dark"] .app-shell [class~="border-[#efede5]"],
+html[data-theme="dark"] .app-shell [class~="border-[#eeece4]"],
+html[data-theme="dark"] .app-shell [class~="border-[#f0eee7]"],
+html[data-theme="dark"] .app-shell [class~="border-[#dcd8cc]"],
+html[data-theme="dark"] .app-shell [class~="border-[#d8d4c8]"] {
+  border-color: var(--app-border) !important;
+}
+
+html[data-theme="dark"] .app-shell [class~="bg-red-50"] {
+  background-color: #3a2421 !important;
+}
+
+html[data-theme="dark"] .app-shell [class~="border-red-200"] {
+  border-color: #74433c !important;
+}
+
+html[data-theme="dark"] .app-shell [class~="text-red-700"] {
+  color: #ffc0b5 !important;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: #d9c79e;
+  color: #172a22;
+}
+
+.editorial-heading {
+  font-family: var(--font-projector-marcellus), Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.projector-feed {
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+}
+
+.projector-scripture {
+  scrollbar-width: none;
+  scroll-behavior: auto;
+}
+
+.projector-feed::-webkit-scrollbar,
+.projector-scripture::-webkit-scrollbar {
+  display: none;
+}
+
+.projector-line-enter {
+  animation: projector-line-enter 420ms ease-out both;
+}
+
+.projector-preview-particle {
+  opacity: 0.8;
+  animation: projector-preview-float 5s ease-in-out infinite alternate;
+}
+
+@keyframes projector-line-enter {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes projector-preview-float {
+  from { transform: translate3d(-5px, 5px, 0); }
+  to { transform: translate3d(7px, -6px, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .projector-line-enter,
+  .projector-preview-particle {
+    animation: none;
+  }
+}

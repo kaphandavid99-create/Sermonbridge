@@ -1,0 +1,343 @@
+import { neon } from "@neondatabase/serverless";
+import type Database from "better-sqlite3";
+import { getDatabase } from "./database";
+
+type NeonClient = ReturnType<typeof neon>;
+type QueueItem = { id: number; entity_type: string; entity_id: string; operation: string };
+type LocalSession = {
+  public_id: string;
+  title: string | null;
+  preacher_name: string | null;
+  started_at: string;
+  ended_at: string | null;
+  source_language: string | null;
+  status: string;
+  processing_mode: string;
+};
+
+let client: NeonClient | null = null;
+let schemaPromise: Promise<void> | null = null;
+let lastUnavailableAt = 0;
+
+export function neonRows<T extends object>(result: unknown): T[] {
+  const rows = Array.isArray(result)
+    ? result
+    : typeof result === "object" && result !== null && "rows" in result && Array.isArray(result.rows)
+      ? result.rows
+      : [];
+  return rows.filter((row): row is T => typeof row === "object" && row !== null && !Array.isArray(row));
+}
+
+export async function getNeonStorage(): Promise<NeonClient | null> {
+  const connectionString = process.env.NEON_DATABASE_URL;
+  if (!connectionString) return null;
+  if (Date.now() - lastUnavailableAt < 3000) return null;
+  client ??= neon(connectionString);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const available = await Promise.race([
+    client`SELECT 1`.then(() => true).catch(() => false),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(false), 2500);
+    }),
+  ]);
+  if (timer) clearTimeout(timer);
+  if (!available) {
+    lastUnavailableAt = Date.now();
+    return null;
+  }
+  lastUnavailableAt = 0;
+
+  if (!schemaPromise) {
+    schemaPromise = initializeCloudSchema(client).catch((error: unknown) => {
+      schemaPromise = null;
+      throw error;
+    });
+  }
+  await schemaPromise;
+  await flushPendingChanges(getDatabase(), client);
+  return client;
+}
+
+async function initializeCloudSchema(sql: NeonClient) {
+  await sql`CREATE TABLE IF NOT EXISTS sermonbridge_sessions (
+    public_id UUID PRIMARY KEY,
+    title TEXT,
+    preacher_name TEXT,
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    source_language TEXT,
+    status TEXT NOT NULL,
+    processing_mode TEXT NOT NULL
+  )`;
+  await sql`CREATE TABLE IF NOT EXISTS sermonbridge_segments (
+    session_id UUID NOT NULL REFERENCES sermonbridge_sessions(public_id) ON DELETE CASCADE,
+    sequence_number INTEGER NOT NULL,
+    original_language TEXT,
+    original_text TEXT NOT NULL,
+    translated_text TEXT,
+    translation_language TEXT,
+    timestamp TEXT NOT NULL,
+    PRIMARY KEY (session_id, sequence_number)
+  )`;
+  await sql`CREATE TABLE IF NOT EXISTS sermonbridge_scriptures (
+    public_id UUID PRIMARY KEY,
+    session_id UUID NOT NULL REFERENCES sermonbridge_sessions(public_id) ON DELETE CASCADE,
+    book_number INTEGER NOT NULL,
+    english_name TEXT NOT NULL DEFAULT '',
+    french_name TEXT NOT NULL DEFAULT '',
+    chapter_number INTEGER NOT NULL,
+    start_verse INTEGER,
+    end_verse INTEGER,
+    confidence_score DOUBLE PRECISION NOT NULL,
+    detection_method TEXT NOT NULL,
+    projected_at TEXT
+  )`;
+  await sql`ALTER TABLE sermonbridge_scriptures ADD COLUMN IF NOT EXISTS english_name TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE sermonbridge_scriptures ADD COLUMN IF NOT EXISTS french_name TEXT NOT NULL DEFAULT ''`;
+}
+
+export function queueOfflineChange(
+  db: Database.Database,
+  entityType: "session" | "segment" | "scripture",
+  entityId: string,
+) {
+  db.prepare(`
+    INSERT INTO sync_queue (entity_type, entity_id, operation)
+    SELECT ?, ?, 'upsert'
+    WHERE NOT EXISTS (
+      SELECT 1 FROM sync_queue
+      WHERE entity_type = ? AND entity_id = ? AND sync_status = 'pending'
+    )
+  `).run(entityType, entityId, entityType, entityId);
+}
+
+export async function flushPendingChanges(db: Database.Database, sql: NeonClient) {
+  const pending = db.prepare(`
+    SELECT id, entity_type, entity_id, operation
+    FROM sync_queue
+    WHERE sync_status = 'pending'
+    ORDER BY id
+  `).all() as QueueItem[];
+  const remove = db.prepare("DELETE FROM sync_queue WHERE id = ?");
+
+  for (const item of pending) {
+    if (item.operation !== "upsert") {
+      throw new Error(`Unsupported offline sync operation: ${item.operation}`);
+    }
+
+    if (item.entity_type === "session") {
+      const session = db.prepare("SELECT * FROM sermon_sessions WHERE public_id = ?").get(item.entity_id) as LocalSession | undefined;
+      if (session) await upsertSession(sql, session);
+    } else if (item.entity_type === "segment") {
+      const separator = item.entity_id.lastIndexOf(":");
+      const sessionId = item.entity_id.slice(0, separator);
+      const sequenceNumber = Number(item.entity_id.slice(separator + 1));
+      const segment = db.prepare(`
+        SELECT s.public_id AS session_id, ts.sequence_number, ts.original_language,
+          ts.original_text, ts.translated_text, ts.translation_language, ts.timestamp
+        FROM transcription_segments ts
+        JOIN sermon_sessions s ON s.id = ts.session_id
+        WHERE s.public_id = ? AND ts.sequence_number = ?
+      `).get(sessionId, sequenceNumber) as {
+        session_id: string;
+        sequence_number: number;
+        original_language: string | null;
+        original_text: string;
+        translated_text: string | null;
+        translation_language: string | null;
+        timestamp: string;
+      } | undefined;
+      if (segment) await upsertSegment(sql, segment);
+    } else if (item.entity_type === "scripture") {
+      const scripture = db.prepare(`
+        SELECT d.public_id, s.public_id AS session_id, b.book_number, b.english_name, b.french_name, d.chapter_number,
+          d.start_verse, d.end_verse, d.confidence_score, d.detection_method, d.projected_at
+        FROM detected_scriptures d
+        JOIN sermon_sessions s ON s.id = d.session_id
+        JOIN bible_books b ON b.id = d.book_id
+        WHERE d.public_id = ?
+      `).get(item.entity_id) as {
+        public_id: string;
+        session_id: string;
+        book_number: number;
+        english_name: string;
+        french_name: string;
+        chapter_number: number;
+        start_verse: number | null;
+        end_verse: number | null;
+        confidence_score: number;
+        detection_method: string;
+        projected_at: string | null;
+      } | undefined;
+      if (scripture) await upsertScripture(sql, scripture);
+    } else {
+      throw new Error(`Unsupported offline sync entity: ${item.entity_type}`);
+    }
+    remove.run(item.id);
+  }
+}
+
+export async function upsertSession(sql: NeonClient, session: LocalSession) {
+  await sql`INSERT INTO sermonbridge_sessions
+    (public_id, title, preacher_name, started_at, ended_at, source_language, status, processing_mode)
+    VALUES (${session.public_id}, ${session.title}, ${session.preacher_name}, ${session.started_at},
+      ${session.ended_at}, ${session.source_language}, ${session.status}, ${session.processing_mode})
+    ON CONFLICT (public_id) DO UPDATE SET
+      title = EXCLUDED.title,
+      preacher_name = EXCLUDED.preacher_name,
+      started_at = EXCLUDED.started_at,
+      ended_at = EXCLUDED.ended_at,
+      source_language = EXCLUDED.source_language,
+      status = EXCLUDED.status,
+      processing_mode = EXCLUDED.processing_mode`;
+}
+
+export async function upsertSegment(sql: NeonClient, segment: {
+  session_id: string;
+  sequence_number: number;
+  original_language: string | null;
+  original_text: string;
+  translated_text: string | null;
+  translation_language: string | null;
+  timestamp: string;
+}) {
+  await sql`INSERT INTO sermonbridge_segments
+    (session_id, sequence_number, original_language, original_text, translated_text, translation_language, timestamp)
+    VALUES (${segment.session_id}, ${segment.sequence_number}, ${segment.original_language},
+      ${segment.original_text}, ${segment.translated_text}, ${segment.translation_language}, ${segment.timestamp})
+    ON CONFLICT (session_id, sequence_number) DO UPDATE SET
+      original_language = EXCLUDED.original_language,
+      original_text = EXCLUDED.original_text,
+      translated_text = EXCLUDED.translated_text,
+      translation_language = EXCLUDED.translation_language,
+      timestamp = EXCLUDED.timestamp`;
+}
+
+export async function upsertScripture(sql: NeonClient, scripture: {
+  public_id: string;
+  session_id: string;
+  book_number: number;
+  english_name: string;
+  french_name: string;
+  chapter_number: number;
+  start_verse: number | null;
+  end_verse: number | null;
+  confidence_score: number;
+  detection_method: string;
+  projected_at: string | null;
+}) {
+  await sql`INSERT INTO sermonbridge_scriptures
+    (public_id, session_id, book_number, english_name, french_name, chapter_number, start_verse, end_verse, confidence_score, detection_method, projected_at)
+    VALUES (${scripture.public_id}, ${scripture.session_id}, ${scripture.book_number}, ${scripture.english_name}, ${scripture.french_name}, ${scripture.chapter_number},
+      ${scripture.start_verse}, ${scripture.end_verse}, ${scripture.confidence_score}, ${scripture.detection_method}, ${scripture.projected_at})
+    ON CONFLICT (public_id) DO UPDATE SET
+      session_id = EXCLUDED.session_id,
+      book_number = EXCLUDED.book_number,
+      english_name = EXCLUDED.english_name,
+      french_name = EXCLUDED.french_name,
+      chapter_number = EXCLUDED.chapter_number,
+      start_verse = EXCLUDED.start_verse,
+      end_verse = EXCLUDED.end_verse,
+      confidence_score = EXCLUDED.confidence_score,
+      detection_method = EXCLUDED.detection_method,
+      projected_at = EXCLUDED.projected_at`;
+}
+
+export function mirrorSessionToSqlite(db: Database.Database, session: LocalSession) {
+  db.prepare(`
+    INSERT INTO sermon_sessions
+      (public_id, title, preacher_name, started_at, ended_at, source_language, status, processing_mode)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(public_id) DO UPDATE SET
+      title = excluded.title,
+      preacher_name = excluded.preacher_name,
+      started_at = excluded.started_at,
+      ended_at = excluded.ended_at,
+      source_language = excluded.source_language,
+      status = excluded.status,
+      processing_mode = excluded.processing_mode
+  `).run(
+    session.public_id,
+    session.title,
+    session.preacher_name,
+    session.started_at,
+    session.ended_at,
+    session.source_language,
+    session.status,
+    session.processing_mode,
+  );
+}
+
+export function mirrorSegmentToSqlite(db: Database.Database, segment: {
+  session_id: string;
+  sequence_number: number;
+  original_language: string | null;
+  original_text: string;
+  translated_text: string | null;
+  translation_language: string | null;
+  timestamp: string;
+}) {
+  const session = db.prepare("SELECT id FROM sermon_sessions WHERE public_id = ?").get(segment.session_id) as { id: number } | undefined;
+  if (!session) throw new Error(`Cannot mirror transcript segment: session ${segment.session_id} is missing locally.`);
+  db.prepare(`
+    INSERT INTO transcription_segments
+      (session_id, sequence_number, original_language, original_text, translated_text, translation_language, timestamp)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(session_id, sequence_number) DO UPDATE SET
+      original_language = excluded.original_language,
+      original_text = excluded.original_text,
+      translated_text = excluded.translated_text,
+      translation_language = excluded.translation_language,
+      timestamp = excluded.timestamp
+  `).run(
+    session.id,
+    segment.sequence_number,
+    segment.original_language,
+    segment.original_text,
+    segment.translated_text,
+    segment.translation_language,
+    segment.timestamp,
+  );
+}
+
+export function mirrorScriptureToSqlite(db: Database.Database, scripture: {
+  public_id: string;
+  session_id: string;
+  book_number: number;
+  chapter_number: number;
+  start_verse: number | null;
+  end_verse: number | null;
+  confidence_score: number;
+  detection_method: string;
+  projected_at: string | null;
+}) {
+  const session = db.prepare("SELECT id FROM sermon_sessions WHERE public_id = ?").get(scripture.session_id) as { id: number } | undefined;
+  if (!session) throw new Error(`Cannot mirror detected scripture: session ${scripture.session_id} is missing locally.`);
+  const book = db.prepare("SELECT id FROM bible_books WHERE book_number = ?").get(scripture.book_number) as { id: number } | undefined;
+  if (!book) throw new Error(`Cannot mirror detected scripture: Bible book ${scripture.book_number} is missing locally.`);
+  db.prepare(`
+    INSERT INTO detected_scriptures
+      (public_id, session_id, book_id, chapter_number, start_verse, end_verse, confidence_score, detection_method, projected_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(public_id) DO UPDATE SET
+      session_id = excluded.session_id,
+      book_id = excluded.book_id,
+      chapter_number = excluded.chapter_number,
+      start_verse = excluded.start_verse,
+      end_verse = excluded.end_verse,
+      confidence_score = excluded.confidence_score,
+      detection_method = excluded.detection_method,
+      projected_at = excluded.projected_at
+  `).run(
+    scripture.public_id,
+    session.id,
+    book.id,
+    scripture.chapter_number,
+    scripture.start_verse,
+    scripture.end_verse,
+    scripture.confidence_score,
+    scripture.detection_method,
+    scripture.projected_at,
+  );
+}
