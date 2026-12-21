@@ -2,6 +2,7 @@ import { DeleteObjectCommand, PutObjectCommand, S3ServiceException } from "@aws-
 import { randomUUID } from "node:crypto";
 import { connection, NextRequest } from "next/server";
 import { getDatabase } from "@/lib/database";
+import { ALLOWED_MEDIA_TYPES, hasMediaSignature, MAX_MEDIA_UPLOAD_BYTES, safeMediaFilename } from "@/lib/media-upload";
 import {
   deleteCloudMedia,
   getCloudMedia,
@@ -11,16 +12,6 @@ import {
 } from "@/lib/neon-storage";
 import { getR2Storage, isR2Configured } from "@/lib/r2-storage";
 
-const maximumUploadBytes = 250 * 1024 * 1024;
-const allowedTypes = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "video/mp4",
-  "video/webm",
-  "video/quicktime",
-]);
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 type MediaRow = {
@@ -31,29 +22,6 @@ type MediaRow = {
   byte_size: number;
   created_at: string;
 };
-
-function hasSignature(bytes: Uint8Array, contentType: string) {
-  const startsWith = (...signature: number[]) => signature.every((byte, index) => bytes[index] === byte);
-  if (contentType === "image/jpeg") return startsWith(0xff, 0xd8, 0xff);
-  if (contentType === "image/png") return startsWith(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
-  if (contentType === "image/gif") {
-    return String.fromCharCode(...bytes.slice(0, 6)) === "GIF87a" ||
-      String.fromCharCode(...bytes.slice(0, 6)) === "GIF89a";
-  }
-  if (contentType === "image/webp") {
-    return String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
-      String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
-  }
-  if (contentType === "video/webm") return startsWith(0x1a, 0x45, 0xdf, 0xa3);
-  if (contentType === "video/mp4" || contentType === "video/quicktime") {
-    return String.fromCharCode(...bytes.slice(4, 8)) === "ftyp";
-  }
-  return false;
-}
-
-function safeFilename(filename: string) {
-  return filename.replace(/[\\/\u0000-\u001f\u007f]/g, "_").slice(0, 120) || "media-upload";
-}
 
 export async function GET() {
   await connection();
@@ -75,7 +43,7 @@ export async function POST(request: NextRequest) {
   }
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (contentLength > maximumUploadBytes + 1024 * 1024) {
+  if (contentLength > MAX_MEDIA_UPLOAD_BYTES + 1024 * 1024) {
     return Response.json({ error: "Media files must be 250 MB or smaller." }, { status: 413 });
   }
 
@@ -89,10 +57,10 @@ export async function POST(request: NextRequest) {
   if (!(file instanceof File) || file.size === 0) {
     return Response.json({ error: "Choose an image or video file to upload." }, { status: 400 });
   }
-  if (file.size > maximumUploadBytes) {
+  if (file.size > MAX_MEDIA_UPLOAD_BYTES) {
     return Response.json({ error: "Media files must be 250 MB or smaller." }, { status: 413 });
   }
-  if (!allowedTypes.has(file.type)) {
+  if (!ALLOWED_MEDIA_TYPES.has(file.type)) {
     return Response.json({ error: "Supported files are JPEG, PNG, WebP, GIF, MP4, WebM, and MOV." }, { status: 415 });
   }
 
@@ -103,13 +71,13 @@ export async function POST(request: NextRequest) {
     console.error("Could not read an uploaded media file.", error);
     return Response.json({ error: "The uploaded file could not be read." }, { status: 400 });
   }
-  if (!hasSignature(bytes, file.type)) {
+  if (!hasMediaSignature(bytes, file.type)) {
     return Response.json({ error: "The file contents do not match the selected image or video type." }, { status: 415 });
   }
 
   const id = randomUUID();
   const kind = file.type.startsWith("image/") ? "image" : "video";
-  const filename = safeFilename(file.name);
+  const filename = safeMediaFilename(file.name);
   const key = `media/${id}/${filename}`;
   const sql = await getNeonStorage();
   try {

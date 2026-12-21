@@ -59,11 +59,24 @@ Copy `.env.example` to `.env.local` and add credentials later:
 
 API.Bible requests run on the server. Licensed text is fetched when searched and is not imported into SQLite or stored in browser localStorage. Search results display the copyright notice returned by API.Bible. No credential is stored in browser code or localStorage.
 
-On the live page, enable **Save sermon audio to Cloudflare R2** before starting a service to record audio. Recording is off by default and uploads through the app server after you stop; keep the page open until upload finishes. Recordings are stored in the private R2 bucket and can be downloaded from **History**. Uploads are limited to 250 MB and do not require an R2 CORS policy.
+On the live page, enable **Save sermon audio to Cloudflare R2** before starting a service to record audio. Recording is off by default and uploads through the app server after you stop; keep the page open until upload finishes. Recordings are stored in the private R2 bucket and can be downloaded from **History**. Vercel limits request bodies sent through app functions, so large sermon recordings may be rejected; the direct-to-R2 upload flow described below currently applies to the Media Library.
 
 ### Platform media and administration
 
-The platform's **Media Library** page is available to all users. Anyone using the platform can upload or delete JPEG, PNG, WebP, GIF, MP4, WebM, and MOV files (up to 250 MB each) and send them to the open projector output. Since this page is open to platform users, anyone who can reach the app can also manage its media and use R2 storage. Videos start muted; use the video controls on the projector to enable sound. Media files are private in R2 and are played using short-lived signed URLs. Media catalog records are stored in Neon on Vercel and in SQLite for local/desktop use.
+The platform's **Media Library** page is available to all users. Anyone using the platform can upload or delete JPEG, PNG, WebP, GIF, MP4, WebM, and MOV files (up to 250 MB each) and send them to the open projector output. Files larger than 4 MB upload directly from the browser to R2 with a short-lived signed URL to avoid Vercel's function request-body limit; configure the bucket's CORS policy to allow `PUT` from your deployed app origin (and local development origin if needed), with the `Content-Type` request header. For example, add this in the R2 bucket CORS settings, replacing the Vercel origin with the actual app domain:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://your-app.vercel.app", "http://localhost:3000"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["Content-Type"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+Smaller uploads go through the app server. Since this page is open to platform users, anyone who can reach the app can also manage its media and use R2 storage. Videos start muted; use the video controls on the projector to enable sound. Media files are private in R2 and are played using short-lived signed URLs. Media catalog records are stored in Neon on Vercel and in SQLite for local/desktop use.
 
 The super-admin dashboard and its management API endpoints are disabled. There is no Google sign-in or in-app admin logo management. Never expose R2 credentials with `NEXT_PUBLIC_` variables or share them in chat.
 

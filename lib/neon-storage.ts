@@ -169,7 +169,13 @@ export async function insertCloudMedia(sql: NeonClient, media: Omit<CloudMedia, 
   await sql`INSERT INTO sermonbridge_media
     (id, filename, object_key, content_type, kind, byte_size)
     VALUES (${media.id}, ${media.filename}, ${media.object_key}, ${media.content_type},
-      ${media.kind}, ${media.byte_size})`;
+      ${media.kind}, ${media.byte_size})
+    ON CONFLICT (id) DO UPDATE SET
+      filename = EXCLUDED.filename,
+      object_key = EXCLUDED.object_key,
+      content_type = EXCLUDED.content_type,
+      kind = EXCLUDED.kind,
+      byte_size = EXCLUDED.byte_size`;
 }
 
 export async function deleteCloudMedia(sql: NeonClient, id: string) {

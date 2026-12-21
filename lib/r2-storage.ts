@@ -1,6 +1,7 @@
 import { S3ServiceException, S3Client } from "@aws-sdk/client-s3";
 
 let client: S3Client | null = null;
+let uploadSigner: S3Client | null = null;
 
 export function isR2Configured() {
   const accountId = process.env.R2_ACCOUNT_ID?.trim();
@@ -35,13 +36,18 @@ export function getR2Storage() {
     throw new Error("R2_ENDPOINT must use HTTPS.");
   }
 
-  client ??= new S3Client({
+  const clientConfig = {
     region: process.env.R2_REGION?.trim() || "auto",
     endpoint: endpointUrl.toString().replace(/\/$/, ""),
     credentials: { accessKeyId, secretAccessKey },
+  };
+  client ??= new S3Client(clientConfig);
+  uploadSigner ??= new S3Client({
+    ...clientConfig,
+    requestChecksumCalculation: "WHEN_REQUIRED",
   });
 
-  return { client, bucket };
+  return { client, uploadSigner, bucket };
 }
 
 export function isR2ObjectNotFound(error: unknown) {

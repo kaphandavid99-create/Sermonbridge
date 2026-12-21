@@ -13,11 +13,24 @@ type MediaItem = {
   created_at: string;
 };
 
+const directUploadThresholdBytes = 4 * 1024 * 1024;
+
 function getErrorMessage(body: unknown, fallback: string) {
   if (body && typeof body === "object" && "error" in body && typeof body.error === "string") {
     return body.error;
   }
   return fallback;
+}
+
+async function readJsonBody(response: Response, fallback: string): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    if (!response.ok) throw new Error(`${fallback} (HTTP ${response.status}).`);
+    throw new Error("The server returned an invalid response.");
+  }
 }
 
 function formatBytes(bytes: number) {
@@ -69,7 +82,7 @@ export function MediaLibrary() {
 
   const fetchMedia = useCallback(async () => {
     const response = await fetch("/api/media", { cache: "no-store" });
-    const body: unknown = await response.json();
+    const body = await readJsonBody(response, "Could not load the media library.");
     if (!response.ok) throw new Error(getErrorMessage(body, "Could not load the media library."));
     if (!body || typeof body !== "object" || !("media" in body) || !Array.isArray(body.media)) {
       throw new Error("The media library response was invalid.");
@@ -100,11 +113,66 @@ export function MediaLibrary() {
     setError("");
     setNotice("");
     try {
-      const formData = new FormData();
-      formData.set("file", selectedFile);
-      const response = await fetch("/api/media", { method: "POST", body: formData });
-      const body: unknown = await response.json();
-      if (!response.ok) throw new Error(getErrorMessage(body, "The media upload failed."));
+      if (selectedFile.size <= directUploadThresholdBytes) {
+        const formData = new FormData();
+        formData.set("file", selectedFile);
+        const response = await fetch("/api/media", { method: "POST", body: formData });
+        const body = await readJsonBody(response, "The media upload failed.");
+        if (!response.ok) throw new Error(getErrorMessage(body, "The media upload failed."));
+      } else {
+        const initResponse = await fetch("/api/media/upload-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: selectedFile.name,
+            contentType: selectedFile.type,
+            byteSize: selectedFile.size,
+          }),
+        });
+        const initBody = await readJsonBody(initResponse, "Could not prepare the media upload.");
+        if (!initResponse.ok) {
+          throw new Error(getErrorMessage(initBody, "Could not prepare the media upload."));
+        }
+        if (
+          !initBody ||
+          typeof initBody !== "object" ||
+          !("id" in initBody) ||
+          typeof initBody.id !== "string" ||
+          !("uploadUrl" in initBody) ||
+          typeof initBody.uploadUrl !== "string"
+        ) {
+          throw new Error("The server returned an invalid upload link.");
+        }
+
+        let uploadResponse: Response;
+        try {
+          uploadResponse = await fetch(initBody.uploadUrl, {
+            method: "PUT",
+            headers: { "Content-Type": selectedFile.type },
+            body: selectedFile,
+          });
+        } catch {
+          throw new Error("Could not upload directly to R2. Check that the bucket CORS policy allows PUT requests from this app.");
+        }
+        if (!uploadResponse.ok) {
+          const detail = (await uploadResponse.text()).slice(0, 200);
+          throw new Error(`Cloudflare R2 rejected the upload (HTTP ${uploadResponse.status}). ${detail}`);
+        }
+
+        const completeResponse = await fetch(`/api/media/${encodeURIComponent(initBody.id)}/complete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: selectedFile.name,
+            contentType: selectedFile.type,
+            byteSize: selectedFile.size,
+          }),
+        });
+        const completeBody = await readJsonBody(completeResponse, "Could not add the upload to the media library.");
+        if (!completeResponse.ok) {
+          throw new Error(getErrorMessage(completeBody, "Could not add the upload to the media library."));
+        }
+      }
       await refreshMedia();
       setSelectedFile(null);
       setNotice("Media uploaded. It is now available to project.");
@@ -127,7 +195,7 @@ export function MediaLibrary() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: item.id }),
       });
-      const body: unknown = await response.json();
+      const body = await readJsonBody(response, "Could not delete the media item.");
       if (!response.ok) throw new Error(getErrorMessage(body, "Could not delete the media item."));
       await refreshMedia();
       window.dispatchEvent(new Event("sermonbridge-branding-updated"));
