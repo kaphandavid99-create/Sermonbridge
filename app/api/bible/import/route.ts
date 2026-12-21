@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/database";
+import { getNeonStorage } from "@/lib/neon-storage";
 
 type ImportVerse = {
   book_number?: unknown;
@@ -88,6 +89,48 @@ export async function POST(request: NextRequest) {
     ) {
       return NextResponse.json({ error: "Every verse must have a valid book number, chapter, verse, and text." }, { status: 400 });
     }
+  }
+
+  const sql = await getNeonStorage();
+  if (sql) {
+    await sql`INSERT INTO sermonbridge_bible_translations
+      (abbreviation, name, language, copyright_notice, license_information)
+      VALUES (${abbreviation}, ${translationName}, ${translationLanguage}, ${copyrightNotice}, ${licenseInformation})
+      ON CONFLICT (abbreviation) DO UPDATE SET
+        name = EXCLUDED.name,
+        language = EXCLUDED.language,
+        copyright_notice = EXCLUDED.copyright_notice,
+        license_information = EXCLUDED.license_information`;
+
+    const uniqueVerses = new Map<string, { book_number: number; chapter: number; verse: number; content: string }>();
+    for (const verse of verses) {
+      const item = {
+        book_number: verse.book_number as number,
+        chapter: verse.chapter as number,
+        verse: verse.verse as number,
+        content: (verse.content as string).trim(),
+      };
+      uniqueVerses.set(`${item.book_number}:${item.chapter}:${item.verse}`, item);
+    }
+    const importRows = Array.from(uniqueVerses.values());
+    for (let offset = 0; offset < importRows.length; offset += 500) {
+      const batch = JSON.stringify(importRows.slice(offset, offset + 500));
+      await sql`INSERT INTO sermonbridge_bible_verses
+        (abbreviation, book_number, chapter_number, verse_number, content)
+        SELECT ${abbreviation}, verse.book_number, verse.chapter, verse.verse, verse.content
+        FROM jsonb_to_recordset(${batch}::jsonb) AS verse(
+          book_number INTEGER, chapter INTEGER, verse INTEGER, content TEXT
+        )
+        ON CONFLICT (abbreviation, book_number, chapter_number, verse_number)
+        DO UPDATE SET content = EXCLUDED.content`;
+    }
+    return NextResponse.json({
+      imported: true,
+      translationId: abbreviation,
+      abbreviation,
+      verseCount: importRows.length,
+      licenseInformation,
+    }, { status: 201 });
   }
 
   const db = getDatabase();

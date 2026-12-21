@@ -38,9 +38,11 @@ Open `http://localhost:3000`. The operator interface is at `/live`; the fullscre
 
 Confirm that your license permits local storage and use before importing. Importing the same abbreviation again updates that translation's verse content.
 
-## Local data
+## Data storage
 
-SQLite is stored at `.data/sermonbridge.sqlite`. It is created and migrated automatically. The database contains all 66 Bible books and the full public-domain World English Bible Protestant Edition (WEB), seeded locally from [eBible.org](https://ebible.org/engwebp/). Bible lookup and projection do not require a Bible API key.
+For local and desktop use, SQLite is stored at `.data/sermonbridge.sqlite` and is created and migrated automatically. The database contains all 66 Bible books and the full public-domain World English Bible Protestant Edition (WEB), seeded locally from [eBible.org](https://ebible.org/engwebp/). Bible lookup and projection do not require a Bible API key.
+
+On Vercel, SQLite is temporary and is used only for the bundled Bible reference data. Neon stores sermon sessions, transcripts, detected scriptures, media metadata, and imported Bible translations; Cloudflare R2 stores uploaded media and sermon recordings. Set `NEON_DATABASE_URL` in the Vercel project before deploying. If Neon is missing or unreachable, data-writing and status endpoints report an error rather than saving data to a disposable function instance.
 
 No dashboard statistic is fake data. Counts are returned from real data or remain at zero/empty until sessions are recorded.
 
@@ -51,7 +53,7 @@ Copy `.env.example` to `.env.local` and add credentials later:
 - `DEEPL_API_KEY`: DeepL translation (currently integrated)
 - `GOOGLE_TRANSLATE_API_KEY`: Google Cloud Translation API v2
 - `BIBLE_API_KEY` and `BIBLE_API_BASE_URL`: optional API.Bible connection for NIV, NKJV, and Amplified when included in your API plan
-- `NEON_DATABASE_URL`: optional cloud synchronization
+- `NEON_DATABASE_URL`: Neon Postgres connection string; required for persistent data on Vercel and optional for local cloud synchronization
 - `DEEPGRAM_API_KEY`: Deepgram streaming speech recognition
 - `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`: private Cloudflare R2 storage for sermon audio and uploaded media. The token needs Object Read & Write access to the configured bucket. `R2_ENDPOINT` is optional and defaults from the account ID; `R2_REGION` defaults to `auto`.
 
@@ -61,13 +63,13 @@ On the live page, enable **Save sermon audio to Cloudflare R2** before starting 
 
 ### Platform media and administration
 
-The platform's **Media Library** page is available to all users. Anyone using the platform can upload or delete JPEG, PNG, WebP, GIF, MP4, WebM, and MOV files (up to 250 MB each) and send them to the open projector output. Since this page is open to platform users, anyone who can reach the app can also manage its media and use R2 storage. Videos start muted; use the video controls on the projector to enable sound. Media files are private in R2 and are played using short-lived signed URLs. The media catalog and logo selection are stored in `.data/sermonbridge.sqlite`, so keep that directory persistent and backed up.
+The platform's **Media Library** page is available to all users. Anyone using the platform can upload or delete JPEG, PNG, WebP, GIF, MP4, WebM, and MOV files (up to 250 MB each) and send them to the open projector output. Since this page is open to platform users, anyone who can reach the app can also manage its media and use R2 storage. Videos start muted; use the video controls on the projector to enable sound. Media files are private in R2 and are played using short-lived signed URLs. Media catalog records are stored in Neon on Vercel and in SQLite for local/desktop use.
 
 The super-admin dashboard and its management API endpoints are disabled. There is no Google sign-in or in-app admin logo management. Never expose R2 credentials with `NEXT_PUBLIC_` variables or share them in chat.
 
 ## Offline status
 
-When the app is already open, prefetched dashboard pages can still be navigated while offline. Failed Next.js navigation requests wait and retry when connectivity returns; pages that need server data may show incomplete content until then. Session and transcript data can be saved to local SQLite and queued for cloud sync, and the bundled WEB text can be searched locally. Deepgram transcription and DeepL/Google translation require internet. Browser speech recognition may send audio to the browser vendor and is not guaranteed to work offline. API.Bible translations require internet. Whisper.cpp and Argos Translate are not integrated, so fully offline transcription and automatic translation are not available. This is not a service-worker PWA: reloading a remote-hosted app or reopening it after closing the tab is not guaranteed to work offline.
+When the local or desktop app is already open, prefetched dashboard pages can still be navigated while offline. Failed Next.js navigation requests wait and retry when connectivity returns; pages that need server data may show incomplete content until then. Local sessions and transcripts can be saved to SQLite and queued for cloud sync, and the bundled WEB text can be searched locally. On Vercel, persistent session data requires Neon and cannot be saved offline. Deepgram transcription and DeepL/Google translation require internet. Browser speech recognition may send audio to the browser vendor and is not guaranteed to work offline. API.Bible translations require internet. Whisper.cpp and Argos Translate are not integrated, so fully offline transcription and automatic translation are not available. This is not a service-worker PWA: reloading a remote-hosted app or reopening it after closing the tab is not guaranteed to work offline.
 
 ## Windows/Tauri
 

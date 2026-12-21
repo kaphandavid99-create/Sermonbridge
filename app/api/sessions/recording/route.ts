@@ -2,6 +2,7 @@ import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3ServiceExcepti
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/database";
+import { getNeonStorage, neonRows } from "@/lib/neon-storage";
 import { getR2Storage, isR2Configured, isR2ObjectNotFound } from "@/lib/r2-storage";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -14,7 +15,14 @@ function getSessionId(request: NextRequest) {
   return id && uuidPattern.test(id) ? id : null;
 }
 
-function sessionExists(sessionId: string) {
+async function sessionExists(sessionId: string) {
+  const sql = await getNeonStorage();
+  if (sql) {
+    const [session] = neonRows<{ public_id: string }>(await sql`
+      SELECT public_id FROM sermonbridge_sessions WHERE public_id = ${sessionId}
+    `);
+    return Boolean(session);
+  }
   return Boolean(getDatabase().prepare(
     "SELECT 1 FROM sermon_sessions WHERE public_id = ?",
   ).get(sessionId));
@@ -64,7 +72,7 @@ export async function POST(request: NextRequest) {
   ) {
     return NextResponse.json({ error: "A valid session id and WebM audio content type are required." }, { status: 400 });
   }
-  if (!sessionExists(sessionId)) {
+  if (!await sessionExists(sessionId)) {
     return NextResponse.json({ error: "Sermon session was not found." }, { status: 404 });
   }
   if (!isR2Configured()) {
@@ -112,7 +120,7 @@ export async function POST(request: NextRequest) {
 
 export async function HEAD(request: NextRequest) {
   const sessionId = getSessionId(request);
-  if (!sessionId || !sessionExists(sessionId)) return new Response(null, { status: 404 });
+  if (!sessionId || !await sessionExists(sessionId)) return new Response(null, { status: 404 });
   if (!isR2Configured()) return new Response(null, { status: 503 });
 
   try {
@@ -129,7 +137,7 @@ export async function HEAD(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const sessionId = getSessionId(request);
   if (!sessionId) return NextResponse.json({ error: "A valid session id is required." }, { status: 400 });
-  if (!sessionExists(sessionId)) return NextResponse.json({ error: "Sermon session was not found." }, { status: 404 });
+  if (!await sessionExists(sessionId)) return NextResponse.json({ error: "Sermon session was not found." }, { status: 404 });
   if (!isR2Configured()) return NextResponse.json({ error: "R2 is not configured on the server." }, { status: 503 });
 
   try {

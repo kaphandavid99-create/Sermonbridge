@@ -50,7 +50,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "A valid session id is required." }, { status: 400 });
   }
 
-  const db = getDatabase();
   const sql = await getNeonStorage();
   if (sql) {
     const [session] = neonRows<SessionRow>(await sql`
@@ -76,9 +75,12 @@ export async function GET(request: NextRequest) {
       WHERE session_id = ${sessionId}
       ORDER BY public_id
     `);
-    mirrorSessionToSqlite(db, session);
-    for (const segment of segments) mirrorSegmentToSqlite(db, { ...segment, session_id: sessionId });
-    for (const scripture of scriptureRows) mirrorScriptureToSqlite(db, scripture);
+    if (!process.env.VERCEL) {
+      const db = getDatabase();
+      mirrorSessionToSqlite(db, session);
+      for (const segment of segments) mirrorSegmentToSqlite(db, { ...segment, session_id: sessionId });
+      for (const scripture of scriptureRows) mirrorScriptureToSqlite(db, scripture);
+    }
     const scriptures = scriptureRows.map(({ english_name, french_name, ...scripture }) => ({
       english_name,
       french_name,
@@ -92,6 +94,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ session, segments, scriptures, storage: "neon" });
   }
 
+  const db = getDatabase();
   const session = db.prepare(`
     SELECT public_id AS id, title, preacher_name, started_at, ended_at, source_language, status, processing_mode
     FROM sermon_sessions WHERE public_id = ?

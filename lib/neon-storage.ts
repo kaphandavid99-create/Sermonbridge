@@ -14,10 +14,21 @@ type LocalSession = {
   status: string;
   processing_mode: string;
 };
+export type CloudMedia = {
+  id: string;
+  filename: string;
+  object_key: string;
+  content_type: string;
+  kind: "image" | "video";
+  byte_size: number;
+  created_at: string;
+};
+type CloudMediaListItem = Omit<CloudMedia, "object_key">;
 
 let client: NeonClient | null = null;
 let schemaPromise: Promise<void> | null = null;
 let lastUnavailableAt = 0;
+const isVercel = Boolean(process.env.VERCEL);
 
 export function neonRows<T extends object>(result: unknown): T[] {
   const rows = Array.isArray(result)
@@ -30,13 +41,23 @@ export function neonRows<T extends object>(result: unknown): T[] {
 
 export async function getNeonStorage(): Promise<NeonClient | null> {
   const connectionString = process.env.NEON_DATABASE_URL;
-  if (!connectionString) return null;
-  if (Date.now() - lastUnavailableAt < 3000) return null;
+  if (!connectionString) {
+    if (isVercel) throw new Error("NEON_DATABASE_URL is required for persistent Vercel storage.");
+    return null;
+  }
+  if (Date.now() - lastUnavailableAt < 3000) {
+    if (isVercel) throw new Error("Neon is temporarily unavailable.");
+    return null;
+  }
   client ??= neon(connectionString);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let connectionError: unknown;
   const available = await Promise.race([
-    client`SELECT 1`.then(() => true).catch(() => false),
+    client`SELECT 1`.then(() => true).catch((error: unknown) => {
+      connectionError = error;
+      return false;
+    }),
     new Promise<boolean>((resolve) => {
       timer = setTimeout(() => resolve(false), 2500);
     }),
@@ -44,6 +65,10 @@ export async function getNeonStorage(): Promise<NeonClient | null> {
   if (timer) clearTimeout(timer);
   if (!available) {
     lastUnavailableAt = Date.now();
+    if (isVercel) {
+      console.error("Could not connect to Neon for persistent Vercel storage.", connectionError);
+      throw new Error("Neon is configured but could not be reached.");
+    }
     return null;
   }
   lastUnavailableAt = 0;
@@ -55,7 +80,7 @@ export async function getNeonStorage(): Promise<NeonClient | null> {
     });
   }
   await schemaPromise;
-  await flushPendingChanges(getDatabase(), client);
+  if (!isVercel) await flushPendingChanges(getDatabase(), client);
   return client;
 }
 
@@ -95,6 +120,60 @@ async function initializeCloudSchema(sql: NeonClient) {
   )`;
   await sql`ALTER TABLE sermonbridge_scriptures ADD COLUMN IF NOT EXISTS english_name TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE sermonbridge_scriptures ADD COLUMN IF NOT EXISTS french_name TEXT NOT NULL DEFAULT ''`;
+  await sql`CREATE TABLE IF NOT EXISTS sermonbridge_media (
+    id UUID PRIMARY KEY,
+    filename TEXT NOT NULL,
+    object_key TEXT NOT NULL UNIQUE,
+    content_type TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('image', 'video')),
+    byte_size BIGINT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`;
+  await sql`CREATE TABLE IF NOT EXISTS sermonbridge_bible_translations (
+    abbreviation TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    language TEXT NOT NULL CHECK (language IN ('en', 'fr')),
+    copyright_notice TEXT,
+    license_information TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`;
+  await sql`CREATE TABLE IF NOT EXISTS sermonbridge_bible_verses (
+    abbreviation TEXT NOT NULL REFERENCES sermonbridge_bible_translations(abbreviation) ON DELETE CASCADE,
+    book_number INTEGER NOT NULL,
+    chapter_number INTEGER NOT NULL,
+    verse_number INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    PRIMARY KEY (abbreviation, book_number, chapter_number, verse_number)
+  )`;
+}
+
+export async function listCloudMedia(sql: NeonClient) {
+  return neonRows<CloudMediaListItem>(await sql`
+    SELECT id, filename, content_type, kind, byte_size::INTEGER AS byte_size, created_at
+    FROM sermonbridge_media
+    WHERE kind IN ('image', 'video')
+    ORDER BY created_at DESC, id DESC
+  `);
+}
+
+export async function getCloudMedia(sql: NeonClient, id: string) {
+  const [media] = neonRows<CloudMedia>(await sql`
+    SELECT id, filename, object_key, content_type, kind, byte_size::INTEGER AS byte_size, created_at
+    FROM sermonbridge_media
+    WHERE id = ${id} AND kind IN ('image', 'video')
+  `);
+  return media;
+}
+
+export async function insertCloudMedia(sql: NeonClient, media: Omit<CloudMedia, "created_at">) {
+  await sql`INSERT INTO sermonbridge_media
+    (id, filename, object_key, content_type, kind, byte_size)
+    VALUES (${media.id}, ${media.filename}, ${media.object_key}, ${media.content_type},
+      ${media.kind}, ${media.byte_size})`;
+}
+
+export async function deleteCloudMedia(sql: NeonClient, id: string) {
+  await sql`DELETE FROM sermonbridge_media WHERE id = ${id}`;
 }
 
 export function queueOfflineChange(

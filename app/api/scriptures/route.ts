@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
       projected_at: new Date().toISOString(),
     };
     await upsertScripture(sql, scripture);
-    mirrorScriptureToSqlite(db, scripture);
+    if (!process.env.VERCEL) mirrorScriptureToSqlite(db, scripture);
     return NextResponse.json({ id: scripture.public_id, storage: "neon" }, { status: 201 });
   }
 

@@ -9,9 +9,12 @@ let database: Database.Database | null = null;
 export function getDatabase() {
   if (database) return database;
 
-  const directory = path.join(process.cwd(), ".data");
-  fs.mkdirSync(directory, { recursive: true });
-  database = new Database(path.join(directory, "sermonbridge.sqlite"));
+  const isVercel = Boolean(process.env.VERCEL);
+  const databasePath = isVercel
+    ? ":memory:"
+    : path.join(process.cwd(), ".data", "sermonbridge.sqlite");
+  if (!isVercel) fs.mkdirSync(path.dirname(databasePath), { recursive: true });
+  database = new Database(databasePath);
   database.pragma("journal_mode = WAL");
   database.pragma("foreign_keys = ON");
   initializeDatabase(database);

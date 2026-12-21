@@ -2,6 +2,9 @@
   "name": "sermonbridge",
   "version": "0.1.0",
   "private": true,
+  "allowScripts": {
+    "better-sqlite3@13.2.0": true
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",

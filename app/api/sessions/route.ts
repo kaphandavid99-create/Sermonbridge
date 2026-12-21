@@ -25,7 +25,6 @@ type SessionRow = {
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function GET() {
-  const db = getDatabase();
   const sql = await getNeonStorage();
   if (sql) {
     const sessions = neonRows<SessionRow>(await sql`
@@ -38,10 +37,14 @@ export async function GET() {
       FROM sermonbridge_sessions s
       ORDER BY s.started_at DESC
     `);
-    for (const session of sessions) mirrorSessionToSqlite(db, session);
+    if (!process.env.VERCEL) {
+      const db = getDatabase();
+      for (const session of sessions) mirrorSessionToSqlite(db, session);
+    }
     return NextResponse.json({ sessions, storage: "neon" });
   }
 
+  const db = getDatabase();
   const sessions = db.prepare(`
     SELECT s.public_id AS id, s.title, s.preacher_name, s.started_at, s.ended_at,
       s.source_language, s.status, s.processing_mode,
@@ -83,7 +86,7 @@ export async function POST(request: NextRequest) {
     await sql`INSERT INTO sermonbridge_sessions
       (public_id, title, preacher_name, started_at, source_language, status, processing_mode)
       VALUES (${publicId}, ${session.title}, ${preacherName}, ${startedAt}, ${sourceLanguage}, 'active', ${processingMode})`;
-    mirrorSessionToSqlite(getDatabase(), session);
+    if (!process.env.VERCEL) mirrorSessionToSqlite(getDatabase(), session);
     return NextResponse.json({ id: publicId, storage: "neon" }, { status: 201 });
   }
 
@@ -117,7 +120,7 @@ export async function PATCH(request: NextRequest) {
       RETURNING public_id, title, preacher_name, started_at, ended_at, source_language, status, processing_mode
     `);
     if (!session) return NextResponse.json({ error: "Active sermon session was not found." }, { status: 404 });
-    mirrorSessionToSqlite(getDatabase(), session);
+    if (!process.env.VERCEL) mirrorSessionToSqlite(getDatabase(), session);
     return NextResponse.json({ completed: true, storage: "neon" });
   }
 

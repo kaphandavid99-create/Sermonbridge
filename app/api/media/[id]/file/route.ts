@@ -2,6 +2,7 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { connection } from "next/server";
 import { getDatabase } from "@/lib/database";
+import { getCloudMedia, getNeonStorage } from "@/lib/neon-storage";
 import { getR2Storage, isR2Configured } from "@/lib/r2-storage";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -13,9 +14,12 @@ export async function GET(_request: Request, context: RouteContext) {
   const { id } = await context.params;
   if (!uuidPattern.test(id)) return Response.json({ error: "A valid media id is required." }, { status: 400 });
 
-  const media = getDatabase().prepare(`
-    SELECT object_key FROM platform_media WHERE id = ? AND kind IN ('image', 'video')
-  `).get(id) as { object_key: string } | undefined;
+  const sql = await getNeonStorage();
+  const media = sql
+    ? await getCloudMedia(sql, id)
+    : getDatabase().prepare(`
+      SELECT object_key FROM platform_media WHERE id = ? AND kind IN ('image', 'video')
+    `).get(id) as { object_key: string } | undefined;
   if (!media) return Response.json({ error: "Media item was not found." }, { status: 404 });
   if (!isR2Configured()) return Response.json({ error: "Cloudflare R2 is not configured." }, { status: 503 });
 

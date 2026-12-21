@@ -2,6 +2,13 @@ import { DeleteObjectCommand, PutObjectCommand, S3ServiceException } from "@aws-
 import { randomUUID } from "node:crypto";
 import { connection, NextRequest } from "next/server";
 import { getDatabase } from "@/lib/database";
+import {
+  deleteCloudMedia,
+  getCloudMedia,
+  getNeonStorage,
+  insertCloudMedia,
+  listCloudMedia,
+} from "@/lib/neon-storage";
 import { getR2Storage, isR2Configured } from "@/lib/r2-storage";
 
 const maximumUploadBytes = 250 * 1024 * 1024;
@@ -50,12 +57,15 @@ function safeFilename(filename: string) {
 
 export async function GET() {
   await connection();
-  const media = getDatabase().prepare(`
-    SELECT id, filename, content_type, kind, byte_size, created_at
-    FROM platform_media
-    WHERE kind IN ('image', 'video')
-    ORDER BY created_at DESC, rowid DESC
-  `).all() as MediaRow[];
+  const sql = await getNeonStorage();
+  const media = sql
+    ? await listCloudMedia(sql)
+    : getDatabase().prepare(`
+      SELECT id, filename, content_type, kind, byte_size, created_at
+      FROM platform_media
+      WHERE kind IN ('image', 'video')
+      ORDER BY created_at DESC, rowid DESC
+    `).all() as MediaRow[];
   return Response.json({ media }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
@@ -101,6 +111,7 @@ export async function POST(request: NextRequest) {
   const kind = file.type.startsWith("image/") ? "image" : "video";
   const filename = safeFilename(file.name);
   const key = `media/${id}/${filename}`;
+  const sql = await getNeonStorage();
   try {
     const { client, bucket } = getR2Storage();
     await client.send(new PutObjectCommand({
@@ -112,10 +123,21 @@ export async function POST(request: NextRequest) {
     }));
 
     try {
-      getDatabase().prepare(`
-        INSERT INTO platform_media (id, filename, object_key, content_type, kind, byte_size)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).run(id, filename, key, file.type, kind, bytes.byteLength);
+      if (sql) {
+        await insertCloudMedia(sql, {
+          id,
+          filename,
+          object_key: key,
+          content_type: file.type,
+          kind,
+          byte_size: bytes.byteLength,
+        });
+      } else {
+        getDatabase().prepare(`
+          INSERT INTO platform_media (id, filename, object_key, content_type, kind, byte_size)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).run(id, filename, key, file.type, kind, bytes.byteLength);
+      }
     } catch (error) {
       try {
         await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
@@ -153,22 +175,29 @@ export async function DELETE(request: NextRequest) {
     return Response.json({ error: "A valid media id is required." }, { status: 400 });
   }
 
-  const db = getDatabase();
-  const media = db.prepare(`
-    SELECT object_key FROM platform_media WHERE id = ? AND kind IN ('image', 'video')
-  `).get(body.id) as { object_key: string } | undefined;
+  const sql = await getNeonStorage();
+  const media = sql
+    ? await getCloudMedia(sql, body.id)
+    : getDatabase().prepare(`
+      SELECT object_key FROM platform_media WHERE id = ? AND kind IN ('image', 'video')
+    `).get(body.id) as { object_key: string } | undefined;
   if (!media) return Response.json({ error: "Media item was not found." }, { status: 404 });
 
   try {
     const { client, bucket } = getR2Storage();
     await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: media.object_key }));
-    db.transaction(() => {
-      db.prepare("DELETE FROM platform_media WHERE id = ?").run(body.id);
-      db.prepare(`
-        DELETE FROM application_settings
-        WHERE setting_key = 'platform_logo_media_id' AND setting_value = ?
-      `).run(body.id);
-    })();
+    if (sql) {
+      await deleteCloudMedia(sql, body.id);
+    } else {
+      const db = getDatabase();
+      db.transaction(() => {
+        db.prepare("DELETE FROM platform_media WHERE id = ?").run(body.id);
+        db.prepare(`
+          DELETE FROM application_settings
+          WHERE setting_key = 'platform_logo_media_id' AND setting_value = ?
+        `).run(body.id);
+      })();
+    }
     return Response.json({ deleted: true });
   } catch (error) {
     console.error("Could not delete uploaded media from R2.", error);

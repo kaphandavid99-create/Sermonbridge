@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
       timestamp,
     };
     await upsertSegment(sql, segment);
-    mirrorSegmentToSqlite(getDatabase(), segment);
+    if (!process.env.VERCEL) mirrorSegmentToSqlite(getDatabase(), segment);
     return NextResponse.json({ id: `${sessionId}-${sequenceNumber}`, storage: "neon" }, { status: 201 });
   }
 
@@ -123,7 +123,7 @@ export async function PATCH(request: NextRequest) {
       RETURNING session_id, sequence_number, original_language, original_text, translated_text, translation_language, timestamp
     `);
     if (!segment) return NextResponse.json({ error: "Transcript segment was not found." }, { status: 404 });
-    mirrorSegmentToSqlite(getDatabase(), segment);
+    if (!process.env.VERCEL) mirrorSegmentToSqlite(getDatabase(), segment);
     return NextResponse.json({ saved: true, storage: "neon" });
   }
 

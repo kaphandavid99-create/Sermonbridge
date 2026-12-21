@@ -1,6 +1,7 @@
 import { connection, NextResponse } from "next/server";
 import { BibleApiError, getRemoteBibleTranslations } from "@/lib/api-bible";
 import { getDatabase } from "@/lib/database";
+import { getNeonStorage, neonRows } from "@/lib/neon-storage";
 
 export async function GET() {
   await connection();
@@ -18,15 +19,55 @@ export async function GET() {
     license_information: string | null;
     verse_count: number;
   }>;
+  const sql = await getNeonStorage();
+  const cloudTranslations = sql
+    ? neonRows<{
+      abbreviation: string;
+      name: string;
+      language: string;
+      copyright_notice: string | null;
+      license_information: string;
+      verse_count: number;
+    }>(await sql`
+      SELECT t.abbreviation, t.name, t.language, t.copyright_notice, t.license_information,
+        COUNT(v.verse_number)::INTEGER AS verse_count
+      FROM sermonbridge_bible_translations t
+      LEFT JOIN sermonbridge_bible_verses v ON v.abbreviation = t.abbreviation
+      GROUP BY t.abbreviation, t.name, t.language, t.copyright_notice, t.license_information
+      ORDER BY t.name
+    `)
+    : [];
+  const translationsByAbbreviation = new Map<string, {
+    id: number | string;
+    name: string;
+    language: string;
+    abbreviation: string;
+    copyright_notice: string | null;
+    license_information: string | null;
+    verse_count: number;
+    value: string;
+    source: string;
+  }>();
+  for (const translation of localTranslations) {
+    translationsByAbbreviation.set(translation.abbreviation, {
+      ...translation,
+      value: translation.abbreviation,
+      source: "local",
+    });
+  }
+  for (const translation of cloudTranslations) {
+    translationsByAbbreviation.set(translation.abbreviation, {
+      ...translation,
+      id: translation.abbreviation,
+      value: translation.abbreviation,
+      source: "neon",
+    });
+  }
   try {
     const remoteTranslations = await getRemoteBibleTranslations();
     return NextResponse.json({
       translations: [
-        ...localTranslations.map((translation) => ({
-          ...translation,
-          value: translation.abbreviation,
-          source: "local",
-        })),
+        ...translationsByAbbreviation.values(),
         ...remoteTranslations.map((translation) => ({
           ...translation,
           source: "api.bible",
