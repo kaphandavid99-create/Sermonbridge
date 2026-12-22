@@ -1140,10 +1140,14 @@ export default function LivePage() {
         if (!response.ok) throw new Error("Could not finish sermon session.");
         sessionIdRef.current = null;
         setSessionId(null);
+        const channel = new BroadcastChannel("sermonbridge-projector");
+        channel.postMessage({ type: "session-stop", payload: activeSessionId });
+        channel.close();
       } catch {
         setStatus("Stopped, but the session could not be marked complete locally");
         return;
       }
+
     }
     setStatus(audioSaved
       ? "Service stopped; audio saved to Cloudflare R2."
@@ -1151,6 +1155,31 @@ export default function LivePage() {
         ? "Service stopped; the audio upload can be retried below."
         : "Service stopped");
   }
+
+  useEffect(() => {
+    const channel = new BroadcastChannel("sermonbridge-projector");
+    channel.onmessage = (event) => {
+      if (event.data?.type === "session-start" && typeof event.data.payload === "string") {
+        sessionIdRef.current = event.data.payload;
+        projectorSessionRef.current = event.data.payload;
+        sequenceRef.current = 0;
+        projectedTranslationSequenceRef.current = 0;
+        setSessionId(event.data.payload);
+        setSegments([]);
+        setStatus("Remote live session connected");
+      }
+      if (event.data?.type === "session-stop" && event.data.payload === sessionIdRef.current) {
+        shouldListenRef.current = false;
+        void stopRecognitionAndWait();
+        setListening(false);
+        sessionIdRef.current = null;
+        projectorSessionRef.current = null;
+        setSessionId(null);
+        setStatus("Remote live session stopped");
+      }
+    };
+    return () => channel.close();
+  }, []);
 
   function clearTranscript() {
     setSegments([]);

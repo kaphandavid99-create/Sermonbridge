@@ -43,6 +43,8 @@ export function isRemoteCommand(value: unknown): value is RemoteCommand {
       return typeof payload === "number" && Number.isFinite(payload) && payload >= 0 && payload <= 1;
     case "session-start":
       return typeof payload === "string" && payload.length <= 160;
+    case "session-stop":
+      return typeof payload === "string" && payload.length <= 160;
     case "clear-translations":
     case "clear-media":
       return payload === undefined || payload === null;

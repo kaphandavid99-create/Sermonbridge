@@ -279,6 +279,12 @@ export default function ProjectorPage() {
         setScripture(null);
         projectedScriptureKeyRef.current = null;
       }
+      if (event.data?.type === "session-stop" && event.data.payload === activeSessionRef.current) {
+        activeSessionRef.current = null;
+        setSentences([]);
+        setScripture(null);
+        projectedScriptureKeyRef.current = null;
+      }
       if (event.data?.type === "clear-translations") setSentences([]);
       if (event.data?.type === "translation" && typeof event.data.payload === "string") {
         const sessionId = typeof event.data.sessionId === "string"

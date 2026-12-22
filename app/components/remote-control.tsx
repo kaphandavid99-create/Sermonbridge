@@ -137,7 +137,7 @@ export function RemoteControl() {
     const channel = channelRef.current ?? new BroadcastChannel(PROJECTOR_CHANNEL);
     channelRef.current = channel;
     suppressBroadcastRef.current.push(JSON.stringify({ type: command.type, payload: command.payload }));
-    channel.postMessage({ type: command.type, payload: command.payload });
+    channel.postMessage(command);
   }, []);
 
   const postLocalCommand = useCallback((command: RemoteCommand) => {
