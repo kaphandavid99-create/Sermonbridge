@@ -98,3 +98,38 @@ The desktop shell uses `http://localhost:3000` for development. A production sid
 ## Projector
 
 The projector route has no dashboard controls, so the audience display never shows the operator dashboard. It keeps the latest valid scripture and can receive sermon text, scripture, and image/video projection updates over a browser `BroadcastChannel`.
+
+## QR phone remote control
+
+For local use, run the app with `npm run dev` or `npm run start`. The custom server provides the Next.js pages and Socket.IO relay on the same origin and port.
+
+On a desktop or laptop:
+
+1. Open Sermon Bridge and click **Connect Phone** in the header.
+2. Scan the displayed QR code with a phone on the same network, or open the included pairing link.
+3. Approve the detected phone in the QR modal.
+4. Use the phone controls to remain in the existing Sermon Bridge interface and send projection commands.
+
+For local use, the pairing token is random, expires after ten minutes, and is consumed after the first pairing request. PC and phone credentials are held only in browser storage and are used for temporary Socket.IO authorization. Pairing sessions expire in memory and are not written to SQLite. WebRTC microphone transport is available with a STUN server and optionally with TURN credentials:
+
+- `NEXT_PUBLIC_STUN_URL`
+- `NEXT_PUBLIC_TURN_URL`
+- `NEXT_PUBLIC_TURN_USERNAME`
+- `NEXT_PUBLIC_TURN_CREDENTIAL`
+
+### Vercel setup
+
+Vercel does not run the persistent Socket.IO custom server. To pair a phone with a PC on a Vercel deployment, create an [Ably](https://ably.com/) app and an [Upstash Redis](https://upstash.com/) database, then add these environment variables to the Vercel project:
+
+- `NEXT_PUBLIC_REMOTE_PROVIDER=ably`
+- `ABLY_API_KEY` — a server-side Ably API key with publish and token-creation permissions
+- `UPSTASH_REDIS_REST_URL`
+- `UPSTASH_REDIS_REST_TOKEN`
+
+Set the variables for each Vercel environment you will use (Preview and Production, as appropriate), then redeploy so the `NEXT_PUBLIC_` setting is included in the client bundle. The app uses Redis for expiring pairing sessions, device credentials, state, and rate limits; Ably relays commands and WebRTC signaling. Do not expose the Ably or Upstash credentials through `NEXT_PUBLIC_` variables.
+
+Hosted pairing tokens are single-use and expire after five minutes; an unused session expires after ten minutes, while an active session expires after twelve hours. After the first phone is paired, use **Create a code for another phone** to issue another one-use QR code. Vercel deployments use HTTPS, which is required by mobile browsers for camera and microphone access.
+
+WebRTC microphone transport may need a TURN relay on restrictive networks. Configure `TURN_URL`, `TURN_USERNAME`, and `TURN_CREDENTIAL` as server-only Vercel environment variables; the app returns them only to authenticated paired clients. TURN is optional, but STUN alone cannot guarantee connectivity through every firewall. The microphone is transported to the PC browser; it is not connected to speech transcription.
+
+For LAN use with the local Socket.IO server, open port 3000 on the PC and connect the phone to `http://<pc-lan-ip>:3000`. To use the phone camera over a local network, browsers may require HTTPS or a trusted local-development setup.

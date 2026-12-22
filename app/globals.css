@@ -99,6 +99,40 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+html,
+body {
+  min-height: 100%;
+  width: 100%;
+}
+
+@media (max-width: 359px) {
+  .app-header-actions {
+    gap: 0.25rem;
+  }
+
+  .app-content {
+    padding-inline: 0.625rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .app-header {
+    padding-left: max(0.75rem, env(safe-area-inset-left));
+    padding-right: max(0.75rem, env(safe-area-inset-right));
+  }
+
+  .app-content {
+    padding-left: max(0.75rem, env(safe-area-inset-left));
+    padding-right: max(0.75rem, env(safe-area-inset-right));
+  }
+}
+
+@media (max-width: 359px) and (max-height: 600px) {
+  .remote-control-panel {
+    max-height: calc(100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom)));
+  }
+}
+
 [class~="text-[9px]"],
 [class~="text-[10px]"],
 [class~="text-[11px]"] {

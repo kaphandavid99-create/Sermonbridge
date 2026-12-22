@@ -21,6 +21,7 @@ import {
   Sun,
 } from "lucide-react";
 import { PwaInstallButton } from "./pwa-install-button";
+import { RemoteControl } from "./remote-control";
 
 const navItems = [
   { href: "/", label: "Overview", icon: CircleGauge },
@@ -196,8 +197,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <main className="min-h-screen min-w-0 lg:ml-[264px]">
-        <header className="sticky top-0 z-30 flex min-h-[76px] items-center justify-between gap-3 border-b border-[var(--app-border)] bg-[var(--app-header)]/95 px-4 py-3 backdrop-blur-md sm:px-6 lg:min-h-[88px] lg:px-9">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="app-header sticky top-0 z-30 flex min-h-[68px] items-center justify-between gap-2 border-b border-[var(--app-border)] bg-[var(--app-header)]/95 px-3 py-2.5 backdrop-blur-md sm:min-h-[76px] sm:gap-3 sm:px-6 sm:py-3 lg:min-h-[88px] lg:px-9">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               aria-label="Open navigation menu"
               aria-expanded={mobileNavOpen}
@@ -211,7 +212,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <h1 className="editorial-heading mt-1 truncate text-[18px] leading-tight text-[var(--app-foreground)] sm:text-[25px]">{pageTitle}</h1>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2.5 sm:gap-4">
+          <div className="app-header-actions flex shrink-0 items-center gap-1.5 sm:gap-4">
+            <RemoteControl />
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -237,7 +239,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="h-1.5 w-1.5 rounded-full bg-[#7eaa85]" />
               {dateLabel || "Today"}
             </div>
-            <div className="grid h-9 w-9 place-items-center rounded-full border border-[#d9c99f] bg-[#eee6d4] text-[10px] font-bold tracking-wide text-[#395041] sm:h-10 sm:w-10">SB</div>
+            <div className="hidden h-9 w-9 shrink-0 place-items-center rounded-full border border-[#d9c99f] bg-[#eee6d4] text-[10px] font-bold tracking-wide text-[#395041] min-[360px]:grid sm:h-10 sm:w-10">SB</div>
           </div>
         </header>
         {isOffline && (
@@ -250,7 +252,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {projectorStatus}
           </p>
         )}
-        <div className="min-w-0 p-4 sm:p-6 lg:p-9">{children}</div>
+        <div className="app-content min-w-0 p-3 sm:p-6 lg:p-9">{children}</div>
       </main>
     </div>
   );
