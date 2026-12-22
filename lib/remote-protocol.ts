@@ -54,6 +54,16 @@ export function isRemoteCommand(value: unknown): value is RemoteCommand {
       return ["sermon", "scripture", "both", "original"].includes(String(payload));
     case "media":
       return typeof payload === "string" && /^[\w-]{1,128}$/.test(payload);
+    case "media-playback":
+      if (!payload || typeof payload !== "object") return false;
+      const playback = payload as { action?: unknown; value?: unknown };
+      if (playback.action === "volume") {
+        return typeof playback.value === "number" &&
+          Number.isFinite(playback.value) &&
+          playback.value >= 0 &&
+          playback.value <= 1;
+      }
+      return ["play", "pause", "mute", "unmute"].includes(String(playback.action));
     case "theme":
       return isProjectorThemeId(payload);
     case "typography":
