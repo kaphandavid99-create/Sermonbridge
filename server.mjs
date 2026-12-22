@@ -185,6 +185,13 @@ io.on("connection", (socket) => {
       io.to(devicesRoom(session.id)).emit("remote:devices", pairing.listDevices(session.id));
     });
 
+    socket.on("remote:delete-device", ({ deviceId } = {}) => {
+      if (typeof deviceId !== "string") return;
+      const device = pairing.deleteDevice(session.id, deviceId);
+      if (!device) return;
+      io.to(devicesRoom(session.id)).emit("remote:devices", pairing.listDevices(session.id));
+    });
+
     socket.on("remote:close", () => {
       pairing.closeSession(session.id);
       io.to(devicesRoom(session.id)).emit("remote:closed");

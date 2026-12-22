@@ -32,6 +32,17 @@ test("approval and device revocation are enforced", () => {
   assert.equal(service.validatePhone(created.sessionId, paired.device.key), null);
 });
 
+test("deleted devices no longer occupy the pairing list", () => {
+  const service = new RemotePairingService();
+  const created = service.createSession();
+  const paired = service.validatePairing(created.sessionId, created.pairingToken);
+  assert.ok(paired);
+  assert.equal(service.listDevices(created.sessionId).length, 1);
+
+  assert.ok(service.deleteDevice(created.sessionId, paired.device.id));
+  assert.deepEqual(service.listDevices(created.sessionId), []);
+});
+
 test("PC credentials and command state are isolated by session", () => {
   const service = new RemotePairingService();
   const first = service.createSession();

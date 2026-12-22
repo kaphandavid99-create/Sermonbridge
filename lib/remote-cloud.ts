@@ -357,6 +357,17 @@ export async function performPcAction(input: {
     devices = await publishDevices(session.id);
     return { devices };
   }
+  if (input.action === "delete-device") {
+    if (!input.deviceId) throw new RemoteHttpError("Device identifier is required.", 400);
+    const device = await readDevice(session.id, input.deviceId);
+    if (!device) throw new RemoteHttpError("Device not found.", 404);
+    await Promise.all([
+      redis.del(deviceKeyValue(session.id, device.id)),
+      redis.srem(devicesKey(session.id), device.id),
+    ]);
+    await publish(session.id, "remote:devices", await listDevices(session.id));
+    return { devices: await listDevices(session.id) };
+  }
   if (input.action === "close") {
     session.closed = true;
     session.expiresAt = Date.now();

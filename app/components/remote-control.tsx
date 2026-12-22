@@ -5,7 +5,7 @@ import Image from "next/image";
 import { createClient, type PubSubClient } from "@ably/pubsub-device";
 import { io, type Socket } from "socket.io-client";
 import QRCode from "qrcode";
-import { remoteEventsChannel, remoteSignalChannel } from "@/lib/remote-protocol";
+import { isRemoteCommand, remoteEventsChannel, remoteSignalChannel } from "@/lib/remote-protocol";
 import {
   Check,
   Mic,
@@ -16,6 +16,7 @@ import {
   Unplug,
   Users,
   X,
+  Trash2,
 } from "lucide-react";
 
 type RemoteDevice = {
@@ -163,7 +164,7 @@ export function RemoteControl() {
     channelRef.current = new BroadcastChannel(PROJECTOR_CHANNEL);
     const pcPeers = pcPeersRef.current;
     channelRef.current.onmessage = (event) => {
-      if (!event.data || typeof event.data.type !== "string") return;
+      if (!isRemoteCommand(event.data)) return;
       const serialized = JSON.stringify({ type: event.data.type, payload: event.data.payload });
       const suppressed = suppressBroadcastRef.current[0];
       if (suppressed === serialized) {
@@ -479,7 +480,6 @@ export function RemoteControl() {
         const link = `${window.location.origin}/?remoteSession=${encodeURIComponent(credentials.sessionId)}&remoteToken=${encodeURIComponent(result.pairingToken)}`;
         setPairLink(link);
         setQrDataUrl(await QRCode.toDataURL(link, { width: 320, margin: 2 }));
-        setModalOpen(true);
       }
     } catch (caught) {
       setStatus("Connection error");
@@ -527,6 +527,16 @@ export function RemoteControl() {
       return;
     }
     socketRef.current?.emit("remote:disconnect-device", { deviceId });
+  }, [performPcAction]);
+
+  const deleteDevice = useCallback((deviceId: string) => {
+    if (USE_HOSTED_RELAY) {
+      void performPcAction("delete-device", deviceId).catch((caught: unknown) => {
+        setError(caught instanceof Error ? caught.message : "Could not delete device.");
+      });
+      return;
+    }
+    socketRef.current?.emit("remote:delete-device", { deviceId });
   }, [performPcAction]);
 
   const disconnectAll = useCallback(() => {
@@ -1018,6 +1028,11 @@ export function RemoteControl() {
                       {device.status !== "disconnected" && (
                         <button type="button" onClick={() => disconnectDevice(device.id)} aria-label={`Disconnect ${device.name}`} className="grid h-8 w-8 place-items-center rounded-full border border-[var(--app-border)]">
                           <Unplug className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      {device.status === "disconnected" && (
+                        <button type="button" onClick={() => deleteDevice(device.id)} aria-label={`Delete ${device.name}`} className="grid h-8 w-8 place-items-center rounded-full border border-red-300 text-red-700">
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       )}
                     </div>
