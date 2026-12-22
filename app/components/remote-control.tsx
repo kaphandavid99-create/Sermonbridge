@@ -118,13 +118,9 @@ export function RemoteControl() {
   const [mobileStatus, setMobileStatus] = useState("Disconnected");
   const [micActive, setMicActive] = useState(false);
   const [micMuted, setMicMuted] = useState(false);
-  const [bibleQuery, setBibleQuery] = useState("");
-  const [remoteText, setRemoteText] = useState("");
-  const [fontSize, setFontSize] = useState(100);
-  const [mediaItems, setMediaItems] = useState<Array<{ id: string; filename: string }>>([]);
   const socketRef = useRef<Socket | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
-  const scanRef = useRef<{ clear: () => void | Promise<void> } | null>(null);
+  const scanRef = useRef<{ stop: () => Promise<void>; clear: () => void | Promise<void> } | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const pcPeersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
@@ -135,10 +131,12 @@ export function RemoteControl() {
   const hostedRelayRef = useRef<PubSubClient | null>(null);
   const hostedChannelsRef = useRef<Set<string>>(new Set());
   const pairingAttemptRef = useRef<Set<string>>(new Set());
+  const suppressBroadcastRef = useRef<string[]>([]);
 
   const applyProjectorCommand = useCallback((command: RemoteCommand) => {
     const channel = channelRef.current ?? new BroadcastChannel(PROJECTOR_CHANNEL);
     channelRef.current = channel;
+    suppressBroadcastRef.current.push(JSON.stringify({ type: command.type, payload: command.payload }));
     channel.postMessage({ type: command.type, payload: command.payload });
   }, []);
 
@@ -160,16 +158,22 @@ export function RemoteControl() {
     }
     socketRef.current?.emit("remote:command", command);
   }, []);
-  const sendCommand = useCallback((type: string, payload?: unknown) => {
-    postLocalCommand({ type, payload });
-  }, [postLocalCommand]);
 
   useEffect(() => {
     channelRef.current = new BroadcastChannel(PROJECTOR_CHANNEL);
     const pcPeers = pcPeersRef.current;
     channelRef.current.onmessage = (event) => {
       if (!event.data || typeof event.data.type !== "string") return;
-      if (socketRef.current?.connected) postLocalCommand({ type: event.data.type, payload: event.data.payload });
+      const serialized = JSON.stringify({ type: event.data.type, payload: event.data.payload });
+      const suppressed = suppressBroadcastRef.current[0];
+      if (suppressed === serialized) {
+        suppressBroadcastRef.current.shift();
+        return;
+      }
+      const hasHostedCredentials = Boolean(pcCredentialsRef.current || phoneCredentialsRef.current);
+      if (USE_HOSTED_RELAY ? hasHostedCredentials : socketRef.current?.connected) {
+        postLocalCommand({ type: event.data.type, payload: event.data.payload });
+      }
     };
 
     return () => {
@@ -423,6 +427,27 @@ export function RemoteControl() {
     setModalOpen(true);
     setError("");
     try {
+      const raw = localStorage.getItem(PC_CREDENTIALS_KEY);
+      if (raw) {
+        const credentials = JSON.parse(raw) as { sessionId?: string; pcSecret?: string };
+        if (credentials.sessionId && credentials.pcSecret) {
+          pcCredentialsRef.current = {
+            sessionId: credentials.sessionId,
+            pcSecret: credentials.pcSecret,
+          };
+          await connectPcSocket(credentials.sessionId, credentials.pcSecret);
+          if (USE_HOSTED_RELAY) {
+            const result = await remoteApiRequest("/api/remote/action", credentials.pcSecret, {
+              sessionId: credentials.sessionId,
+              action: "new-pairing-token",
+            }) as { pairingToken: string };
+            const link = `${window.location.origin}/?remoteSession=${encodeURIComponent(credentials.sessionId)}&remoteToken=${encodeURIComponent(result.pairingToken)}`;
+            setPairLink(link);
+            setQrDataUrl(await QRCode.toDataURL(link, { width: 320, margin: 2 }));
+          }
+          return;
+        }
+      }
       const response = await fetch("/api/remote/session", { method: "POST" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not create pairing session.");
@@ -468,30 +493,7 @@ export function RemoteControl() {
     return () => window.clearTimeout(timer);
   }, [desktop, reconnectPcSession]);
 
-  const closePcSession = useCallback(async () => {
-    if (USE_HOSTED_RELAY) {
-      const credentials = pcCredentialsRef.current;
-      if (credentials) {
-        try {
-          await remoteApiRequest("/api/remote/action", credentials.pcSecret, {
-            sessionId: credentials.sessionId,
-            action: "close",
-          });
-        } catch (caught) {
-          setError(caught instanceof Error ? caught.message : "Could not close the pairing session.");
-          return;
-        }
-      }
-      hostedRelayRef.current?.close();
-      hostedRelayRef.current = null;
-      hostedChannelsRef.current.clear();
-      pcCredentialsRef.current = null;
-      localStorage.removeItem(PC_CREDENTIALS_KEY);
-      setModalOpen(false);
-      return;
-    }
-    socketRef.current?.emit("remote:close");
-    localStorage.removeItem(PC_CREDENTIALS_KEY);
+  const closePcModal = useCallback(() => {
     setModalOpen(false);
   }, []);
 
@@ -773,6 +775,22 @@ export function RemoteControl() {
     setError("");
   }, []);
 
+  const stopScanner = useCallback(async () => {
+    const scanner = scanRef.current;
+    scanRef.current = null;
+    if (!scanner) return;
+    try {
+      await scanner.stop();
+    } catch (caught) {
+      console.warn("The QR scanner was already stopped.", caught);
+    }
+    try {
+      await scanner.clear();
+    } catch (caught) {
+      console.warn("The QR scanner could not be cleared.", caught);
+    }
+  }, []);
+
   useEffect(() => {
     if (!scanOpen) return;
     let cancelled = false;
@@ -790,7 +808,7 @@ export function RemoteControl() {
               const sessionId = url.searchParams.get("remoteSession");
               const token = url.searchParams.get("remoteToken");
               if (!sessionId || !token) throw new Error("This QR code is not a Sermon Bridge pairing code.");
-              await scanner.stop();
+              await stopScanner();
               setScanOpen(false);
               await connectPhoneFromLink(sessionId, token);
             } catch (caught) {
@@ -805,15 +823,14 @@ export function RemoteControl() {
     });
     return () => {
       cancelled = true;
-      void scanRef.current?.clear();
-      scanRef.current = null;
+      void stopScanner();
     };
-  }, [scanOpen, connectPhoneFromLink]);
+  }, [scanOpen, connectPhoneFromLink, stopScanner]);
 
   const closeScanner = useCallback(() => {
-    void scanRef.current?.clear();
+    void stopScanner();
     setScanOpen(false);
-  }, []);
+  }, [stopScanner]);
 
   const toggleMicrophone = useCallback(async () => {
     if (micActive) {
@@ -918,45 +935,6 @@ export function RemoteControl() {
     localStorage.removeItem(DEVICE_KEY);
   }, [stopPhoneMicrophone]);
 
-  useEffect(() => {
-    if (desktop || mobileStatus !== "Connected") return;
-    void fetch("/api/media", { cache: "no-store" })
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) return;
-        setMediaItems(Array.isArray(data.items) ? data.items.map((item: { id: string; filename: string }) => ({
-          id: item.id,
-          filename: item.filename,
-        })) : []);
-      })
-      .catch(() => setMediaItems([]));
-  }, [desktop, mobileStatus]);
-
-  const projectBiblePassage = useCallback(async () => {
-    if (!bibleQuery.trim()) return;
-    setError("");
-    try {
-      const response = await fetch(`/api/bible/search?q=${encodeURIComponent(bibleQuery.trim())}&version=WEB`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Bible search failed.");
-      const passage = Array.isArray(data.matches) ? data.matches.find((item: { verses?: unknown[] }) => Array.isArray(item.verses) && item.verses.length) : null;
-      if (!passage) throw new Error("No matching Bible passage found.");
-      sendCommand("scripture", passage);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not project the Bible passage.");
-    }
-  }, [bibleQuery, sendCommand]);
-
-  const changeFontSize = useCallback((nextSize: number) => {
-    const bounded = Math.max(75, Math.min(150, nextSize));
-    setFontSize(bounded);
-    sendCommand("typography", {
-      fontId: "lucida",
-      fontSize: bounded,
-      fontWeight: 600,
-    });
-  }, [sendCommand]);
-
   return (
     <>
       {desktop ? (
@@ -969,16 +947,39 @@ export function RemoteControl() {
           Connect Phone
         </button>
       ) : (
-        <button
-          type="button"
-          onClick={openScanner}
-          aria-label="Scan to Connect"
-          title="Scan to Connect"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--app-border)] bg-[var(--app-surface)] px-0 text-[10px] font-semibold text-[var(--app-muted)] sm:h-10 sm:w-auto sm:gap-2 sm:px-3"
-        >
-          <QrCode className="h-4 w-4" />
-          <span className="hidden sm:inline">Scan to Connect</span>
-        </button>
+        mobileStatus === "Disconnected" ? (
+          <button
+            type="button"
+            onClick={openScanner}
+            aria-label="Scan to Connect"
+            title="Scan to Connect"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--app-border)] bg-[var(--app-surface)] px-0 text-[10px] font-semibold text-[var(--app-muted)] sm:h-10 sm:w-auto sm:gap-2 sm:px-3"
+          >
+            <QrCode className="h-4 w-4" />
+            <span className="hidden sm:inline">Scan to Connect</span>
+          </button>
+        ) : (
+          <div
+            title={error || mobileStatus}
+            className="flex items-center gap-1 rounded-full border border-[var(--app-border)] bg-[var(--app-surface)] p-1 text-[10px] font-semibold text-[var(--app-muted)]"
+          >
+            <span className={`ml-2 h-2 w-2 rounded-full ${mobileStatus === "Connected" ? "bg-green-600" : "bg-amber-500"}`} />
+            <span className="max-w-[92px] truncate">{mobileStatus}</span>
+            {mobileStatus === "Connected" && (
+              <>
+                <button type="button" onClick={toggleMute} disabled={!micActive} aria-label={micMuted ? "Unmute microphone" : "Mute microphone"} className="grid h-8 w-8 place-items-center rounded-full">
+                  {micMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                </button>
+                <button type="button" onClick={toggleMicrophone} aria-label={micActive ? "Stop microphone" : "Start microphone"} className="grid h-8 w-8 place-items-center rounded-full">
+                  {micActive ? <PhoneOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                </button>
+                <button type="button" onClick={disconnectPhone} aria-label="Disconnect phone" className="grid h-8 w-8 place-items-center rounded-full">
+                  <Unplug className="h-4 w-4" />
+                </button>
+              </>
+            )}
+          </div>
+        )
       )}
 
       {modalOpen && desktop && (
@@ -989,7 +990,7 @@ export function RemoteControl() {
                 <h2 className="editorial-heading text-xl">Connect Phone</h2>
                 <p className="mt-1 text-xs text-[var(--app-muted)]">{status}</p>
               </div>
-              <button type="button" onClick={closePcSession} aria-label="Close pairing session" className="grid h-9 w-9 place-items-center rounded-full border border-[var(--app-border)]">
+              <button type="button" onClick={closePcModal} aria-label="Close connection panel" className="grid h-9 w-9 place-items-center rounded-full border border-[var(--app-border)]">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -1053,86 +1054,6 @@ export function RemoteControl() {
         </div>
       )}
 
-      {!desktop && (mobileStatus !== "Disconnected" || micActive) && (
-        <div className="remote-control-panel fixed bottom-[max(0.5rem,env(safe-area-inset-bottom))] left-2 right-2 z-[90] max-h-[min(72dvh,620px)] overflow-y-auto rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-2.5 text-[var(--app-foreground)] shadow-xl sm:bottom-[max(1rem,env(safe-area-inset-bottom))] sm:left-4 sm:right-4 sm:p-3">
-          <div className="flex items-center gap-2">
-            <span className={`h-2 w-2 rounded-full ${mobileStatus === "Connected" ? "bg-green-600" : "bg-amber-500"}`} />
-            <span className="flex-1 text-xs font-semibold">{mobileStatus}</span>
-            {mobileStatus === "Connected" && (
-              <>
-                <button type="button" onClick={toggleMute} disabled={!micActive} aria-label={micMuted ? "Unmute microphone" : "Mute microphone"} className="grid h-9 w-9 place-items-center rounded-full border border-[var(--app-border)]">
-                  {micMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                </button>
-                <button type="button" onClick={toggleMicrophone} aria-label={micActive ? "Stop microphone" : "Start microphone"} className="grid h-9 w-9 place-items-center rounded-full border border-[var(--app-border)]">
-                  {micActive ? <PhoneOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                </button>
-                <button type="button" onClick={disconnectPhone} className="h-9 rounded-full border border-[var(--app-border)] px-3 text-xs">Disconnect</button>
-              </>
-            )}
-          </div>
-          {mobileStatus === "Connected" && (
-            <>
-              <div className="mt-2 grid grid-cols-4 gap-2">
-                <button type="button" onClick={() => sendCommand("scripture-scroll", "top")} className="h-9 rounded-lg border border-[var(--app-border)] text-xs">Top</button>
-                <button type="button" onClick={() => sendCommand("scripture-scroll", "up")} className="h-9 rounded-lg border border-[var(--app-border)] text-xs">Up</button>
-                <button type="button" onClick={() => sendCommand("scripture-scroll", "down")} className="h-9 rounded-lg border border-[var(--app-border)] text-xs">Down</button>
-                <button type="button" onClick={() => sendCommand("scripture-scroll", "bottom")} className="h-9 rounded-lg border border-[var(--app-border)] text-xs">Bottom</button>
-              </div>
-              <div className="mt-2 flex gap-2">
-                <input
-                  value={bibleQuery}
-                  onChange={(event) => setBibleQuery(event.target.value)}
-                  onKeyDown={(event) => { if (event.key === "Enter") void projectBiblePassage(); }}
-                  placeholder="Bible passage"
-                  aria-label="Bible passage"
-                  className="h-9 min-w-0 flex-1 rounded-lg border border-[var(--app-border)] bg-transparent px-3 text-xs"
-                />
-                <button type="button" onClick={() => void projectBiblePassage()} className="h-9 rounded-lg border border-[var(--app-border)] px-3 text-xs font-semibold">Show</button>
-              </div>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => sendCommand("layout", "both")} className="h-9 rounded-lg border border-[var(--app-border)] text-xs">Both</button>
-                <button type="button" onClick={() => sendCommand("layout", "scripture")} className="h-9 rounded-lg border border-[var(--app-border)] text-xs">Hide sermon text</button>
-              </div>
-              <div className="mt-2 flex items-center gap-2">
-                <button type="button" onClick={() => changeFontSize(fontSize - 5)} className="h-9 flex-1 rounded-lg border border-[var(--app-border)] text-xs">A-</button>
-                <span className="w-12 text-center text-xs">{fontSize}%</span>
-                <button type="button" onClick={() => changeFontSize(fontSize + 5)} className="h-9 flex-1 rounded-lg border border-[var(--app-border)] text-xs">A+</button>
-              </div>
-              <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
-                <select
-                  aria-label="Projection media"
-                  defaultValue=""
-                  onChange={(event) => {
-                    if (event.target.value) sendCommand("media", event.target.value);
-                  }}
-                  className="h-9 min-w-0 rounded-lg border border-[var(--app-border)] bg-transparent px-2 text-xs"
-                >
-                  <option value="">Choose media</option>
-                  {mediaItems.map((item) => <option key={item.id} value={item.id}>{item.filename}</option>)}
-                </select>
-                <button type="button" onClick={() => sendCommand("clear-media")} className="h-9 rounded-lg border border-[var(--app-border)] px-3 text-xs">Clear media</button>
-              </div>
-              <div className="mt-2 flex gap-2">
-                <input
-                  value={remoteText}
-                  onChange={(event) => setRemoteText(event.target.value)}
-                  placeholder="Song, announcement or sermon note"
-                  aria-label="Projected text"
-                  className="h-9 min-w-0 flex-1 rounded-lg border border-[var(--app-border)] bg-transparent px-3 text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={() => { sendCommand("translation", remoteText); sendCommand("layout", "both"); }}
-                  className="h-9 rounded-lg border border-[var(--app-border)] px-3 text-xs font-semibold"
-                >
-                  Show
-                </button>
-              </div>
-            </>
-          )}
-          {error && <p role="alert" className="mt-2 text-xs text-red-700">{error}</p>}
-        </div>
-      )}
     </>
   );
 }
