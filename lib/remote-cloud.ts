@@ -1,7 +1,11 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
-import * as Ably from "ably";
+import {
+  createHttpClient,
+  type CapabilityOp,
+  type PubSubHttpClient,
+} from "@ably/pubsub-server";
 import { isRemoteCommand, remoteEventsChannel, remoteSignalChannel } from "@/lib/remote-protocol";
 
 const PAIRING_TOKEN_TTL_SECONDS = 5 * 60;
@@ -34,7 +38,7 @@ export class RemoteHttpError extends Error {
 }
 
 let redisClient: Redis | null = null;
-let ablyClient: Ably.Rest | null = null;
+let ablyClient: PubSubHttpClient | null = null;
 let sessionLimiter: Ratelimit | null = null;
 let pairingLimiter: Ratelimit | null = null;
 let commandLimiter: Ratelimit | null = null;
@@ -52,7 +56,7 @@ function getAbly() {
   if (ablyClient) return ablyClient;
   const key = process.env.ABLY_API_KEY;
   if (!key) throw new RemoteHttpError("Remote pairing requires ABLY_API_KEY.", 503);
-  ablyClient = new Ably.Rest({ key });
+  ablyClient = createHttpClient({ key });
   return ablyClient;
 }
 
@@ -384,7 +388,7 @@ export async function authorizeRemoteClient(input: {
   const session = await readSession(input.sessionId);
   if (!session) throw new RemoteHttpError("Pairing session not found or expired.", 404);
   let clientId: string;
-  const capability: Record<string, Ably.CapabilityOp[]> = {
+  const capability: Record<string, CapabilityOp[]> = {
     [remoteEventsChannel(session.id)]: ["subscribe"],
   };
   if (input.role === "pc") {

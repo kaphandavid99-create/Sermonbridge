@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
-import { Realtime } from "ably";
+import { createClient, type PubSubClient } from "@ably/pubsub-device";
 import { io, type Socket } from "socket.io-client";
 import QRCode from "qrcode";
 import { remoteEventsChannel, remoteSignalChannel } from "@/lib/remote-protocol";
@@ -132,7 +132,7 @@ export function RemoteControl() {
   const pcSocketIdRef = useRef<string | null>(null);
   const pcCredentialsRef = useRef<{ sessionId: string; pcSecret: string } | null>(null);
   const phoneCredentialsRef = useRef<{ sessionId: string; deviceId: string; deviceKey: string } | null>(null);
-  const hostedRelayRef = useRef<Realtime | null>(null);
+  const hostedRelayRef = useRef<PubSubClient | null>(null);
   const hostedChannelsRef = useRef<Set<string>>(new Set());
   const pairingAttemptRef = useRef<Set<string>>(new Set());
 
@@ -187,7 +187,7 @@ export function RemoteControl() {
     role: "pc" | "phone",
     credential: string,
     deviceId?: string,
-  ) => new Realtime({
+  ) => createClient({
     authUrl: "/api/remote/auth",
     authMethod: "GET",
     authParams: {
