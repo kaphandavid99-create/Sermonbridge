@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Save } from "lucide-react";
 import { AppShell } from "../components/app-shell";
 import { ScrollReveal } from "../components/scroll-reveal";
@@ -43,6 +43,9 @@ export default function SettingsPage() {
     pendingSync?: number;
     providers?: { deepl?: boolean; googleTranslate?: boolean; deepgram?: boolean; bibleApi?: boolean };
   }>({});
+  const [r2Status, setR2Status] = useState<{ configured: boolean; reachable: boolean } | null>(null);
+  const [r2StatusUnavailable, setR2StatusUnavailable] = useState(false);
+  const [checkingR2, setCheckingR2] = useState(true);
   const [autoProject, setAutoProject] = useState(true);
   const [saved, setSaved] = useState(false);
   const [settingsError, setSettingsError] = useState("");
@@ -85,6 +88,40 @@ export default function SettingsPage() {
     });
   }, []);
 
+  const checkR2Connection = useCallback(async () => {
+    setCheckingR2(true);
+    setR2StatusUnavailable(false);
+    try {
+      const response = await fetch("/api/storage/status", { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not check the Cloudflare R2 connection.");
+      const data: unknown = await response.json();
+      if (
+        !data ||
+        typeof data !== "object" ||
+        !("configured" in data) ||
+        typeof data.configured !== "boolean" ||
+        !("reachable" in data) ||
+        typeof data.reachable !== "boolean"
+      ) {
+        throw new Error("The Cloudflare R2 status response was invalid.");
+      }
+      setR2Status({ configured: data.configured, reachable: data.reachable });
+    } catch (error) {
+      console.error("Could not check Cloudflare R2 status.", error);
+      setR2Status(null);
+      setR2StatusUnavailable(true);
+    } finally {
+      setCheckingR2(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void checkR2Connection();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [checkR2Connection]);
+
   function save() {
     localStorage.setItem("setting-church-name", churchName);
     localStorage.setItem("setting-default-language", defaultLanguage);
@@ -109,6 +146,22 @@ export default function SettingsPage() {
 
   const selectedTheme = PROJECTOR_THEMES.find((theme) => theme.id === projectorTheme) ?? PROJECTOR_THEMES[0];
   const selectedFont = PROJECTOR_FONTS.find((font) => font.id === projectorFont) ?? PROJECTOR_FONTS[0];
+  const r2ConnectionLabel = checkingR2
+    ? "Checking…"
+    : r2StatusUnavailable
+      ? "Status unavailable"
+      : !r2Status?.configured
+        ? "Not configured"
+        : r2Status.reachable
+          ? "Connected"
+          : "Configured, not reachable";
+  const r2ConnectionClass = r2Status?.configured && r2Status.reachable && !checkingR2
+    ? "text-emerald-700"
+    : r2Status?.configured && !r2Status.reachable && !checkingR2
+      ? "text-amber-700"
+      : r2StatusUnavailable
+        ? "text-red-700"
+        : "text-slate-400";
 
   return (
     <AppShell>
@@ -307,6 +360,23 @@ export default function SettingsPage() {
                 <span className={ready ? "text-emerald-700" : "text-slate-400"}>{ready ? "Connected" : "Not configured"}</span>
               </div>
             ))}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5 text-xs">
+            <div>
+              <span className="font-medium text-slate-700">Cloudflare R2 storage</span>
+              <p className="mt-1 text-[11px] text-slate-500">Bucket access; direct uploads also require matching CORS</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <span role="status" aria-live="polite" className={r2ConnectionClass}>{r2ConnectionLabel}</span>
+              <button
+                type="button"
+                onClick={() => void checkR2Connection()}
+                disabled={checkingR2}
+                className="font-semibold text-[#395041] underline decoration-[#395041]/40 underline-offset-2 disabled:opacity-50"
+              >
+                Check again
+              </button>
+            </div>
           </div>
           {typeof serviceStatus.pendingSync === "number" && serviceStatus.pendingSync > 0 && <p className="mt-3 text-xs text-amber-700">{serviceStatus.pendingSync} offline change(s) waiting to sync to Neon.</p>}
           <p className="mt-3 text-xs leading-5 text-slate-500">Sermon records use Neon when connected and queue locally in SQLite while offline. Bible text stays on this device.</p>

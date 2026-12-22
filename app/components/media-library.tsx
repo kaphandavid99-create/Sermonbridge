@@ -38,7 +38,7 @@ function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function VideoThumbnail({ item }: { item: MediaItem }) {
+function VideoPreview({ item }: { item: MediaItem }) {
   const [frameReady, setFrameReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -47,19 +47,14 @@ function VideoThumbnail({ item }: { item: MediaItem }) {
       {!failed && (
         <video
           src={`/api/media/${item.id}/file`}
+          aria-label={item.filename}
           preload="metadata"
+          controls
           muted
           playsInline
-          aria-hidden="true"
-          onLoadedMetadata={(event) => {
-            const video = event.currentTarget;
-            if (Number.isFinite(video.duration) && video.duration > 0) {
-              video.currentTime = Math.min(5, video.duration * 0.1);
-            }
-          }}
           onLoadedData={() => setFrameReady(true)}
           onError={() => setFailed(true)}
-          className="h-full w-full object-cover"
+          className="h-full w-full bg-black object-contain"
         />
       )}
       {(!frameReady || failed) && (
@@ -297,7 +292,7 @@ export function MediaLibrary() {
                       className="object-contain"
                     />
                   ) : (
-                    <VideoThumbnail item={item} />
+                    <VideoPreview item={item} />
                   )}
                 </div>
                 <div className="p-3">
