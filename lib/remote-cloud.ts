@@ -105,19 +105,34 @@ function secretsMatch(expectedHash: string, supplied: string) {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
-function parseSession(value: string | null) {
+function parseRedisJson(value: unknown) {
   if (!value) return null;
+  if (typeof value !== "string") return value;
   try {
-    return JSON.parse(value) as Session;
+    return JSON.parse(value) as unknown;
   } catch (error) {
-    console.error("Could not parse remote pairing session from Redis.", error);
+    console.error("Could not parse JSON data from Redis.", error);
+    throw new RemoteHttpError("Remote data is invalid.", 500);
+  }
+}
+
+function parseSession(value: unknown) {
+  const parsed = parseRedisJson(value);
+  if (!parsed) return null;
+  if (
+    typeof parsed !== "object" ||
+    !("id" in parsed) ||
+    !("pcSecretHash" in parsed) ||
+    !("expiresAt" in parsed)
+  ) {
     throw new RemoteHttpError("Remote session data is invalid.", 500);
   }
+  return parsed as Session;
 }
 
 async function readSession(id: string) {
   const redis = getRedis();
-  const session = parseSession(await redis.get<string>(sessionKey(id)));
+  const session = parseSession(await redis.get<unknown>(sessionKey(id)));
   if (!session) return null;
   if (session.closed || session.expiresAt <= Date.now()) {
     await redis.del(sessionKey(id));
@@ -131,10 +146,14 @@ async function saveSession(session: Session, ttlSeconds: number) {
 }
 
 async function readDevice(sessionId: string, id: string) {
-  const device = await getRedis().get<string>(deviceKey(sessionId, id));
-  if (!device) return null;
+  const value = await getRedis().get<unknown>(deviceKey(sessionId, id));
+  if (!value) return null;
   try {
-    return JSON.parse(device) as RemoteDevice;
+    const device = parseRedisJson(value);
+    if (!device || typeof device !== "object") {
+      throw new Error("Device JSON is not an object.");
+    }
+    return device as RemoteDevice;
   } catch (error) {
     console.error("Could not parse remote device from Redis.", error);
     throw new RemoteHttpError("Remote device data is invalid.", 500);
@@ -274,11 +293,11 @@ export async function getRemoteStatus(input: {
   }
 
   const redis = getRedis();
-  const rawState = await redis.hgetall<Record<string, string>>(stateKey(session.id));
+  const rawState = await redis.hgetall<Record<string, unknown>>(stateKey(session.id));
   const state: Record<string, unknown> = {};
   for (const [type, payload] of Object.entries(rawState || {})) {
     try {
-      state[type] = JSON.parse(payload);
+      state[type] = parseRedisJson(payload);
     } catch (error) {
       console.error("Could not parse a stored remote projection state value.", error);
     }
