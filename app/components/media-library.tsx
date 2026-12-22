@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { Film } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type MediaItem = {
   id: string;
@@ -74,11 +74,6 @@ export function MediaLibrary() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [projectedVideoId, setProjectedVideoId] = useState<string | null>(null);
-  const [projectedVideoMuted, setProjectedVideoMuted] = useState(false);
-  const [projectedVideoBlocked, setProjectedVideoBlocked] = useState(false);
-  const projectedVideoRef = useRef<HTMLVideoElement | null>(null);
-  const ignoreProjectedVideoEventRef = useRef(false);
 
   const fetchMedia = useCallback(async () => {
     const response = await fetch("/api/media", { cache: "no-store" });
@@ -106,61 +101,6 @@ export function MediaLibrary() {
     });
     return () => { active = false; };
   }, [fetchMedia]);
-
-  useEffect(() => {
-    const channel = new BroadcastChannel("sermonbridge-projector");
-    channel.onmessage = (event) => {
-      if (event.data?.type === "media" && typeof event.data.payload === "string") {
-        setProjectedVideoId(event.data.payload);
-        setProjectedVideoBlocked(false);
-      }
-      if (event.data?.type === "clear-media") {
-        setProjectedVideoId(null);
-        setProjectedVideoBlocked(false);
-      }
-      if (event.data?.type === "media-playback" && event.data.payload && typeof event.data.payload === "object") {
-        const video = projectedVideoRef.current;
-        const playback = event.data.payload as { action?: unknown; value?: unknown };
-        if (!video) return;
-        ignoreProjectedVideoEventRef.current = true;
-        window.setTimeout(() => { ignoreProjectedVideoEventRef.current = false; }, 250);
-        if (playback.action === "play") {
-          void video.play().catch(() => setProjectedVideoBlocked(true));
-        }
-        if (playback.action === "pause") video.pause();
-        if (playback.action === "mute") {
-          video.muted = true;
-          setProjectedVideoMuted(true);
-        }
-        if (playback.action === "unmute") {
-          video.muted = false;
-          setProjectedVideoMuted(false);
-        }
-        if (playback.action === "volume" && typeof playback.value === "number") {
-          video.volume = Math.max(0, Math.min(1, playback.value));
-        }
-      }
-    };
-    return () => channel.close();
-  }, []);
-
-  useEffect(() => {
-    if (!projectedVideoId) return;
-    const video = projectedVideoRef.current;
-    if (!video) return;
-    void video.play()
-      .then(() => setProjectedVideoBlocked(false))
-      .catch(() => setProjectedVideoBlocked(true));
-  }, [projectedVideoId]);
-
-  function postMediaPlayback(action: "play" | "pause" | "mute" | "unmute" | "volume", value?: number) {
-    const channel = new BroadcastChannel("sermonbridge-projector");
-    channel.postMessage({
-      type: "media-playback",
-      payload: { action, ...(typeof value === "number" ? { value } : {}) },
-    });
-    channel.close();
-  }
 
   async function uploadMedia() {
     if (!selectedFile) return;
@@ -270,8 +210,6 @@ export function MediaLibrary() {
     setNotice(`Sent ${item.filename} to the projector.`);
   }
 
-  const projectedVideoItem = media.find((item) => item.id === projectedVideoId);
-
   function clearProjection() {
     const channel = new BroadcastChannel("sermonbridge-projector");
     channel.postMessage({ type: "clear-media" });
@@ -303,62 +241,6 @@ export function MediaLibrary() {
 
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
       {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{notice}</p>}
-
-      {projectedVideoId && (!projectedVideoItem || projectedVideoItem.kind === "video") && (
-        <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-2 right-2 z-[95] mx-auto max-w-[420px] overflow-hidden rounded-2xl border border-slate-700 bg-black shadow-2xl sm:left-auto sm:right-4 relative">
-          <div className="flex items-center justify-between px-3 py-2 text-xs text-white">
-            <span className="truncate">{projectedVideoItem?.filename ?? "Projected video"}</span>
-            <button type="button" onClick={() => setProjectedVideoId(null)} className="rounded-md px-2 py-1 text-white/80 hover:bg-white/10">Close</button>
-          </div>
-          <video
-            ref={projectedVideoRef}
-            src={`/api/media/${projectedVideoId}/file`}
-            controls
-            playsInline
-            muted={projectedVideoMuted}
-            onPlay={() => {
-              if (ignoreProjectedVideoEventRef.current) return;
-              postMediaPlayback("play");
-            }}
-            onPause={() => {
-              if (ignoreProjectedVideoEventRef.current) return;
-              postMediaPlayback("pause");
-            }}
-            onVolumeChange={(event) => {
-              if (ignoreProjectedVideoEventRef.current) return;
-              const video = event.currentTarget;
-              setProjectedVideoMuted(video.muted);
-              if (video.muted) {
-                postMediaPlayback("mute");
-              } else {
-                if (projectedVideoMuted) postMediaPlayback("unmute");
-                postMediaPlayback("volume", video.volume);
-              }
-            }}
-            onPlaying={() => setProjectedVideoBlocked(false)}
-            aria-label={projectedVideoItem?.filename ?? "Projected video"}
-            className="aspect-video w-full bg-black object-contain"
-          />
-          {projectedVideoBlocked && (
-            <button
-              type="button"
-              onClick={() => {
-                const video = projectedVideoRef.current;
-                if (!video) return;
-                void video.play()
-                  .then(() => {
-                    setProjectedVideoBlocked(false);
-                    postMediaPlayback("play");
-                  })
-                  .catch(() => setProjectedVideoBlocked(true));
-              }}
-              className="absolute inset-x-4 bottom-16 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-slate-950"
-            >
-              Play projected video
-            </button>
-          )}
-        </div>
-      )}
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <h3 className="text-sm font-semibold text-slate-900">Upload media</h3>

@@ -342,23 +342,6 @@ export default function ProjectorPage() {
             setMediaProjectionError(error instanceof Error ? error.message : "Could not load the selected media.");
           });
       }
-      if (event.data?.type === "media-playback" && event.data.payload && typeof event.data.payload === "object") {
-        const video = videoRef.current;
-        const playback = event.data.payload as { action?: unknown; value?: unknown };
-        if (!video) return;
-        if (playback.action === "play") {
-          void video.play().catch((error: unknown) => {
-            console.error("Could not play projected video from the phone.", error);
-            setVideoPlaybackBlocked(true);
-          });
-        }
-        if (playback.action === "pause") video.pause();
-        if (playback.action === "mute") video.muted = true;
-        if (playback.action === "unmute") video.muted = false;
-        if (playback.action === "volume" && typeof playback.value === "number") {
-          video.volume = Math.max(0, Math.min(1, playback.value));
-        }
-      }
       if (event.data?.type === "clear-media") {
         mediaRequestRef.current += 1;
         setProjectedMedia(null);
