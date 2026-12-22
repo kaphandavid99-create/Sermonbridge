@@ -134,6 +134,7 @@ export function RemoteControl() {
   const phoneCredentialsRef = useRef<{ sessionId: string; deviceId: string; deviceKey: string } | null>(null);
   const hostedRelayRef = useRef<Realtime | null>(null);
   const hostedChannelsRef = useRef<Set<string>>(new Set());
+  const pairingAttemptRef = useRef<Set<string>>(new Set());
 
   const applyProjectorCommand = useCallback((command: RemoteCommand) => {
     const channel = channelRef.current ?? new BroadcastChannel(PROJECTOR_CHANNEL);
@@ -611,6 +612,10 @@ export function RemoteControl() {
   }, [applyProjectorCommand, createHostedRelay, stopPhoneMicrophone]);
 
   const connectPhoneFromLink = useCallback(async (sessionId: string, token: string) => {
+    const attemptKey = `${sessionId}:${token}`;
+    if (pairingAttemptRef.current.has(attemptKey)) return;
+    pairingAttemptRef.current.add(attemptKey);
+    let paired = false;
     setMobileStatus("Awaiting approval");
     setError("");
     try {
@@ -622,6 +627,7 @@ export function RemoteControl() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Pairing failed.");
+      paired = true;
       localStorage.setItem(DEVICE_KEY, JSON.stringify({ sessionId: data.sessionId, deviceId: data.deviceId, deviceKey: data.deviceKey }));
       phoneCredentialsRef.current = { sessionId: data.sessionId, deviceId: data.deviceId, deviceKey: data.deviceKey };
       const cleanUrl = new URL(window.location.href);
@@ -697,6 +703,8 @@ export function RemoteControl() {
     } catch (caught) {
       setMobileStatus("Connection error");
       setError(caught instanceof Error ? caught.message : "Pairing failed.");
+    } finally {
+      if (!paired) pairingAttemptRef.current.delete(attemptKey);
     }
   }, [applyProjectorCommand, connectHostedPhone, stopPhoneMicrophone]);
 
