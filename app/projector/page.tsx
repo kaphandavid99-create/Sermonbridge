@@ -144,6 +144,8 @@ export default function ProjectorPage() {
   const activeSessionRef = useRef<string | null>(null);
   const hasAutoScrolledRef = useRef(false);
   const mediaRequestRef = useRef(0);
+  const videoRepeatModeRef = useRef<"once" | "continuous">("once");
+  const repeatOncePlayedRef = useRef(false);
   const receiveScripture = useCallback((passage: Scripture) => {
     const key = JSON.stringify(passage);
     if (projectedScriptureKeyRef.current === key) return;
@@ -332,6 +334,8 @@ export default function ProjectorPage() {
             if (requestId === mediaRequestRef.current) {
               setIsVideoMuted(false);
               setVideoPlaybackBlocked(false);
+              videoRepeatModeRef.current = "once";
+              repeatOncePlayedRef.current = false;
               setProjectedMedia(playback);
             }
           })
@@ -341,6 +345,13 @@ export default function ProjectorPage() {
             setProjectedMedia(null);
             setMediaProjectionError(error instanceof Error ? error.message : "Could not load the selected media.");
           });
+      }
+      if (event.data?.type === "media-repeat" &&
+        (event.data.payload === "once" || event.data.payload === "continuous")) {
+        videoRepeatModeRef.current = event.data.payload;
+        repeatOncePlayedRef.current = false;
+        const video = videoRef.current;
+        if (video) video.loop = event.data.payload === "continuous";
       }
       if (event.data?.type === "clear-media") {
         mediaRequestRef.current += 1;
@@ -613,6 +624,18 @@ export default function ProjectorPage() {
                 playsInline
                 onVolumeChange={(event) => setIsVideoMuted(event.currentTarget.muted)}
                 onPlaying={() => setVideoPlaybackBlocked(false)}
+                onEnded={() => {
+                  const video = videoRef.current;
+                  if (!video) return;
+                  if (videoRepeatModeRef.current === "once" && !repeatOncePlayedRef.current) {
+                    repeatOncePlayedRef.current = true;
+                    video.currentTime = 0;
+                    void video.play().catch((error: unknown) => {
+                      console.error("Could not repeat projected video once.", error);
+                      setVideoPlaybackBlocked(true);
+                    });
+                  }
+                }}
                 aria-label={projectedMedia.filename}
                 className="h-full w-full object-contain"
               />

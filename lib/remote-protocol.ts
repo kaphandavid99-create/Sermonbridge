@@ -54,6 +54,8 @@ export function isRemoteCommand(value: unknown): value is RemoteCommand {
       return ["sermon", "scripture", "both", "original"].includes(String(payload));
     case "media":
       return typeof payload === "string" && /^[\w-]{1,128}$/.test(payload);
+    case "media-repeat":
+      return ["once", "continuous"].includes(String(payload));
     case "theme":
       return isProjectorThemeId(payload);
     case "typography":

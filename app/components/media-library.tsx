@@ -74,6 +74,7 @@ export function MediaLibrary() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [repeatModes, setRepeatModes] = useState<Record<string, "once" | "continuous">>({});
 
   const fetchMedia = useCallback(async () => {
     const response = await fetch("/api/media", { cache: "no-store" });
@@ -206,6 +207,9 @@ export function MediaLibrary() {
   function projectMedia(item: MediaItem) {
     const channel = new BroadcastChannel("sermonbridge-projector");
     channel.postMessage({ type: "media", payload: item.id });
+    if (item.kind === "video") {
+      channel.postMessage({ type: "media-repeat", payload: repeatModes[item.id] ?? "once" });
+    }
     channel.close();
     setNotice(`Sent ${item.filename} to the projector.`);
   }
@@ -308,6 +312,22 @@ export function MediaLibrary() {
                       Delete
                     </button>
                   </div>
+                  {item.kind === "video" && (
+                    <label className="mt-3 flex items-center gap-2 text-xs text-slate-600">
+                      <span>Video repeat</span>
+                      <select
+                        value={repeatModes[item.id] ?? "once"}
+                        onChange={(event) => setRepeatModes((current) => ({
+                          ...current,
+                          [item.id]: event.target.value as "once" | "continuous",
+                        }))}
+                        className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2"
+                      >
+                        <option value="once">Repeat once</option>
+                        <option value="continuous">Continuous</option>
+                      </select>
+                    </label>
+                  )}
                 </div>
               </li>
             ))}
