@@ -24,6 +24,14 @@ type BibleQuotation = {
   source?: string;
 };
 
+type CatalogBook = {
+  book_number: number;
+  english_name: string;
+  french_name: string;
+  testament: "Old Testament" | "New Testament";
+  chapters: Array<{ chapter: number; verseCount: number }>;
+};
+
 let projectorChannel: BroadcastChannel | null = null;
 
 function projectScripture(scripture: BiblePassage) {
@@ -48,6 +56,12 @@ export default function BiblePage() {
   const [importing, setImporting] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [projectionStatus, setProjectionStatus] = useState("");
+  const [catalog, setCatalog] = useState<CatalogBook[]>([]);
+  const [testament, setTestament] = useState<"Old Testament" | "New Testament">("Old Testament");
+  const [selectedBook, setSelectedBook] = useState("");
+  const [selectedChapter, setSelectedChapter] = useState("");
+  const [selectedVerse, setSelectedVerse] = useState("");
+  const [selectedEndVerse, setSelectedEndVerse] = useState("");
 
   useEffect(() => {
     fetch("/api/bible/translations").then(async (response) => {
@@ -62,6 +76,20 @@ export default function BiblePage() {
       else if (available.length) setVersion(available.find((translation: { abbreviation: string }) => translation.abbreviation === "WEB")?.value ?? available[0].value ?? available[0].abbreviation);
     }).catch((error) => setImportStatus(error instanceof Error ? error.message : "Could not load Bible translations."));
   }, []);
+
+  useEffect(() => {
+    fetch("/api/bible/catalog", { cache: "no-store" }).then(async (response) => {
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not load the Bible catalog.");
+      return data;
+    }).then((data) => setCatalog(data.books ?? []))
+      .catch((error) => setSearchError(error instanceof Error ? error.message : "Could not load the Bible catalog."));
+  }, []);
+
+  const testamentBooks = catalog.filter((book) => book.testament === testament);
+  const activeBook = catalog.find((book) => book.english_name === selectedBook);
+  const activeChapter = activeBook?.chapters.find((chapter) => String(chapter.chapter) === selectedChapter);
+  const verseCount = activeChapter?.verseCount ?? 0;
 
   async function search() {
     setLoading(true);
@@ -89,11 +117,50 @@ export default function BiblePage() {
         } else {
           setProjectionStatus("");
         }
+
       }
     } catch (error) {
       setSearchError(error instanceof Error ? error.message : "Bible search failed.");
       setResults([]);
       setQuotations([]);
+      setProjectionStatus("");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function projectSelectedReference() {
+    if (!selectedBook || !selectedChapter || !selectedVerse) {
+      setProjectionStatus("Choose a book, chapter, and verse first.");
+      return;
+    }
+    const chapter = Number(selectedChapter);
+    const startVerse = Number(selectedVerse);
+    const endVerse = selectedEndVerse ? Number(selectedEndVerse) : startVerse;
+    if (endVerse < startVerse) {
+      setProjectionStatus("The ending verse must be equal to or after the starting verse.");
+      return;
+    }
+    const reference = `${selectedBook} ${chapter}:${startVerse}${endVerse !== startVerse ? `-${endVerse}` : ""}`;
+    setQuery(reference);
+    void searchReference(reference);
+  }
+
+  async function searchReference(reference: string) {
+    setLoading(true);
+    try {
+      const response = await fetch(`/api/bible/search?q=${encodeURIComponent(reference)}&version=${encodeURIComponent(version)}`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Bible search failed.");
+      const passage = (data.matches ?? []).find((match: BiblePassage) => match.verses.length > 0);
+      if (!passage) throw new Error("The selected scripture was not found.");
+      projectScripture(passage);
+      setResults([passage]);
+      setQuotations([]);
+      setProjectionStatus(`Showing ${passage.reference.normalized} on the projector.`);
+      setSearchError("");
+    } catch (error) {
+      setSearchError(error instanceof Error ? error.message : "Could not project the selected scripture.");
       setProjectionStatus("");
     } finally {
       setLoading(false);
@@ -171,6 +238,94 @@ export default function BiblePage() {
             <span>Search by reference or remembered words</span><span className="hidden h-1 w-1 rounded-full bg-[#c4b998] sm:block" /><span>English & French supported</span>
           </div>
         </section>
+        </ScrollReveal>
+
+        <ScrollReveal>
+          <section className="mt-6 rounded-2xl border border-[#e7e3d8] bg-[#fffefa] p-5 shadow-[0_4px_18px_rgba(34,48,38,0.025)] sm:p-7">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h2 className="text-sm font-semibold text-[#3d4c40]">Choose a scripture</h2>
+                <p className="mt-1 text-xs text-[#7c8378]">Select the testament, book, chapter, and verse to project it instantly.</p>
+              </div>
+              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#9c8b66]">Old & New Testament</span>
+            </div>
+            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1.35fr_.7fr_.7fr_1fr_auto]">
+              <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#777f74]">
+                Bible version
+                <select
+                  value={version}
+                  onChange={(event) => {
+                    setVersion(event.target.value);
+                    localStorage.setItem("setting-bible-version", event.target.value);
+                  }}
+                  className="mt-2 h-11 w-full rounded-xl border border-[#e7e3d8] bg-[#faf9f5] px-3 text-xs normal-case tracking-normal text-[#3d4c40]"
+                >
+                  {translations.map((translation) => (
+                    <option key={translation.value ?? translation.abbreviation} value={translation.value ?? translation.abbreviation}>
+                      {translation.abbreviation} · {translation.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#777f74]">
+                Testament
+                <select value={testament} onChange={(event) => {
+                  setTestament(event.target.value as "Old Testament" | "New Testament");
+                  setSelectedBook("");
+                  setSelectedChapter("");
+                  setSelectedVerse("");
+                  setSelectedEndVerse("");
+                }} className="mt-2 h-11 w-full rounded-xl border border-[#e7e3d8] bg-[#faf9f5] px-3 text-xs normal-case tracking-normal text-[#3d4c40]">
+                  <option>Old Testament</option>
+                  <option>New Testament</option>
+                </select>
+              </label>
+              <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#777f74]">
+                Book
+                <select value={selectedBook} onChange={(event) => {
+                  setSelectedBook(event.target.value);
+                  setSelectedChapter("");
+                  setSelectedVerse("");
+                  setSelectedEndVerse("");
+                }} className="mt-2 h-11 w-full rounded-xl border border-[#e7e3d8] bg-[#faf9f5] px-3 text-xs normal-case tracking-normal text-[#3d4c40]">
+                  <option value="">Choose a book</option>
+                  {testamentBooks.map((book) => <option key={book.book_number} value={book.english_name}>{book.english_name}</option>)}
+                </select>
+              </label>
+              <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#777f74]">
+                Chapter
+                <select value={selectedChapter} disabled={!activeBook} onChange={(event) => {
+                  setSelectedChapter(event.target.value);
+                  setSelectedVerse("");
+                  setSelectedEndVerse("");
+                }} className="mt-2 h-11 w-full rounded-xl border border-[#e7e3d8] bg-[#faf9f5] px-3 text-xs normal-case tracking-normal text-[#3d4c40] disabled:opacity-50">
+                  <option value="">Chapter</option>
+                  {activeBook?.chapters.map((chapter) => <option key={chapter.chapter} value={chapter.chapter}>{chapter.chapter}</option>)}
+                </select>
+              </label>
+              <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#777f74]">
+                Verse
+                <select value={selectedVerse} disabled={!selectedChapter} onChange={(event) => {
+                  setSelectedVerse(event.target.value);
+                  setSelectedEndVerse(event.target.value);
+                }} className="mt-2 h-11 w-full rounded-xl border border-[#e7e3d8] bg-[#faf9f5] px-3 text-xs normal-case tracking-normal text-[#3d4c40] disabled:opacity-50">
+                  <option value="">Verse</option>
+                  {Array.from({ length: verseCount }, (_, index) => index + 1).map((verse) => <option key={verse} value={verse}>{verse}</option>)}
+                </select>
+              </label>
+              <button type="button" onClick={projectSelectedReference} disabled={loading || !selectedVerse} className="mt-[26px] h-11 rounded-xl bg-[#17352b] px-5 text-[11px] font-bold text-white disabled:opacity-50">Project</button>
+            </div>
+            {selectedVerse && (
+              <label className="mt-3 block max-w-[220px] text-[10px] font-bold uppercase tracking-[0.12em] text-[#777f74]">
+                End verse (optional)
+                <select value={selectedEndVerse} onChange={(event) => setSelectedEndVerse(event.target.value)} className="mt-2 h-10 w-full rounded-xl border border-[#e7e3d8] bg-[#faf9f5] px-3 text-xs normal-case tracking-normal text-[#3d4c40]">
+                  {Array.from({ length: verseCount }, (_, index) => index + 1)
+                    .filter((verse) => verse >= Number(selectedVerse))
+                    .map((verse) => <option key={verse} value={verse}>{verse}</option>)}
+                </select>
+              </label>
+            )}
+          </section>
         </ScrollReveal>
         {searchError && <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{searchError}</p>}
         {projectionStatus && <p role="status" className="mt-4 text-xs font-medium text-[#597360]">{projectionStatus}</p>}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { PRODUCER_CANDIDATE_EVENT, PRODUCER_MANUAL_STORAGE_KEY } from "@/lib/producer-protocol.mjs";
 import {
   Languages, MonitorUp, Pause, Play, RotateCcw, Square, Volume2,
 } from "lucide-react";
@@ -27,7 +28,12 @@ const LIVE_SETTINGS_CHANGED_EVENT = "sermonbridge-live-settings-changed";
 
 function subscribeToLiveSettings(callback: () => void) {
   const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === "setting-live-source-language" || event.key === "setting-default-language") {
+    if (
+      event.key === null ||
+      event.key === "setting-live-source-language" ||
+      event.key === "setting-default-language" ||
+      event.key === PRODUCER_MANUAL_STORAGE_KEY
+    ) {
       callback();
     }
   };
@@ -56,7 +62,16 @@ function getSavedTargetMode(): string {
   } catch {
     return "opposite";
   }
+
   return "opposite";
+}
+
+function getSavedProducerManual(): boolean {
+  try {
+    return localStorage.getItem(PRODUCER_MANUAL_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
 }
 
 type Segment = {
@@ -149,6 +164,7 @@ export default function LivePage() {
   const [listening, setListening] = useState(false);
   const sourceMode = useSyncExternalStore(subscribeToLiveSettings, getSavedSourceMode, () => "auto");
   const savedTargetMode = useSyncExternalStore(subscribeToLiveSettings, getSavedTargetMode, () => "opposite");
+  const producerManual = useSyncExternalStore(subscribeToLiveSettings, getSavedProducerManual, () => false);
   const [targetModeOverride, setTargetModeOverride] = useState<string | null>(null);
   const targetMode = targetModeOverride ?? savedTargetMode;
   const [partial, setPartial] = useState("");
@@ -1004,7 +1020,15 @@ export default function LivePage() {
       if (projectableMatch) {
         const reference = projectableMatch.reference.normalized;
         setScriptureCandidates([projectableMatch]);
-        if (localStorage.getItem("setting-auto-project") !== "false") {
+        const candidateChannel = new BroadcastChannel("sermonbridge-projector");
+        candidateChannel.postMessage({
+          type: PRODUCER_CANDIDATE_EVENT,
+          payload: projectableMatch,
+        });
+        candidateChannel.close();
+        if (producerManual) {
+          setStatus(`Scripture detected for producer review: ${reference} · ${projectableMatch.translation}`);
+        } else if (localStorage.getItem("setting-auto-project") !== "false") {
           projectScripture(projectableMatch);
           setStatus(`Scripture detected: ${reference} · ${projectableMatch.translation}`);
         } else {

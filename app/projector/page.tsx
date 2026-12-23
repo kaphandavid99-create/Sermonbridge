@@ -304,6 +304,9 @@ export default function ProjectorPage() {
         }
       }
       if (event.data?.type === "clear-translations") setSentences([]);
+      if (event.data?.type === "clear-scripture") {
+        clearScripture();
+      }
       if (event.data?.type === "translation" && typeof event.data.payload === "string") {
         const sessionId = typeof event.data.sessionId === "string"
           ? event.data.sessionId
