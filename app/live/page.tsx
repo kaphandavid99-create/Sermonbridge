@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { PRODUCER_CANDIDATE_EVENT, PRODUCER_MANUAL_STORAGE_KEY } from "@/lib/producer-protocol.mjs";
+import {
+  PRODUCER_CANDIDATE_EVENT,
+  readProducerManualMode,
+} from "@/lib/producer-protocol.mjs";
 import {
   Languages, MonitorUp, Pause, Play, RotateCcw, Square, Volume2,
 } from "lucide-react";
@@ -31,8 +34,7 @@ function subscribeToLiveSettings(callback: () => void) {
     if (
       event.key === null ||
       event.key === "setting-live-source-language" ||
-      event.key === "setting-default-language" ||
-      event.key === PRODUCER_MANUAL_STORAGE_KEY
+      event.key === "setting-default-language"
     ) {
       callback();
     }
@@ -67,11 +69,7 @@ function getSavedTargetMode(): string {
 }
 
 function getSavedProducerManual(): boolean {
-  try {
-    return localStorage.getItem(PRODUCER_MANUAL_STORAGE_KEY) === "true";
-  } catch {
-    return false;
-  }
+  return readProducerManualMode(typeof localStorage === "undefined" ? null : localStorage);
 }
 
 type Segment = {
@@ -164,7 +162,6 @@ export default function LivePage() {
   const [listening, setListening] = useState(false);
   const sourceMode = useSyncExternalStore(subscribeToLiveSettings, getSavedSourceMode, () => "auto");
   const savedTargetMode = useSyncExternalStore(subscribeToLiveSettings, getSavedTargetMode, () => "opposite");
-  const producerManual = useSyncExternalStore(subscribeToLiveSettings, getSavedProducerManual, () => false);
   const [targetModeOverride, setTargetModeOverride] = useState<string | null>(null);
   const targetMode = targetModeOverride ?? savedTargetMode;
   const [partial, setPartial] = useState("");
@@ -1026,7 +1023,7 @@ export default function LivePage() {
           payload: projectableMatch,
         });
         candidateChannel.close();
-        if (producerManual) {
+        if (getSavedProducerManual()) {
           setStatus(`Scripture detected for producer review: ${reference} · ${projectableMatch.translation}`);
         } else if (localStorage.getItem("setting-auto-project") !== "false") {
           projectScripture(projectableMatch);

@@ -1,6 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isProducerScriptureCandidate } from "../lib/producer-protocol.mjs";
+import {
+  isProducerScriptureCandidate,
+  readProducerManualMode,
+} from "../lib/producer-protocol.mjs";
+
+test("producer manual mode reads the latest saved value", () => {
+  let value = "true";
+  const storage = { getItem: () => value };
+  assert.equal(readProducerManualMode(storage), true);
+  value = "false";
+  assert.equal(readProducerManualMode(storage), false);
+});
 
 test("producer candidate validation accepts a complete scripture match", () => {
   assert.equal(isProducerScriptureCandidate({
