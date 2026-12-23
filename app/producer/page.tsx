@@ -1,12 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   CircleDot,
   Eye,
   LayoutGrid,
   MonitorUp,
+  Music2,
   Trash2,
 } from "lucide-react";
 import { AppShell } from "../components/app-shell";
@@ -17,6 +20,16 @@ import {
   isProducerScriptureCandidate as validateProducerScriptureCandidate,
 } from "@/lib/producer-protocol.mjs";
 import { PROJECTOR_THEMES, type ProjectorThemeId } from "@/lib/projector-themes";
+import {
+  buildSongSlides,
+  CLEAR_SONG_COMMAND,
+  CURRENT_SONG_STORAGE_KEY,
+  readStoredSongs,
+  SELECTED_SONG_STORAGE_KEY,
+  SONG_COMMAND,
+  SONG_SLIDE_COMMAND,
+  SONG_STORAGE_KEY,
+} from "@/lib/song-presentation.mjs";
 
 type ProducerScriptureCandidate = {
   reference: {
@@ -41,6 +54,23 @@ type MediaItem = {
   id: string;
   filename: string;
   kind: "image" | "video";
+};
+
+type SongSection = {
+  id: string;
+  type: "verse" | "chorus" | "prechorus" | "bridge" | "outro";
+  label: string;
+  lines: string[];
+};
+
+type Song = {
+  id: string;
+  title: string;
+  author: string;
+  key: string;
+  sections: SongSection[];
+  createdAt: number;
+  updatedAt: number;
 };
 
 function isCandidate(value: unknown): value is ProducerScriptureCandidate {
@@ -81,8 +111,20 @@ export default function ProducerPage() {
   const [currentScripture, setCurrentScripture] = useState<ProducerScriptureCandidate | null>(null);
   const [segments, setSegments] = useState<StoredSegment[]>([]);
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
+  const [songs, setSongs] = useState<Song[]>([]);
+  const [selectedSongId, setSelectedSongId] = useState("");
+  const [songSlideIndex, setSongSlideIndex] = useState(0);
   const [status, setStatus] = useState("Automatic projection is active");
   const [projectorTheme, setProjectorTheme] = useState<ProjectorThemeId>("cathedral");
+
+  const selectedSong = useMemo(
+    () => songs.find((song) => song.id === selectedSongId) ?? null,
+    [selectedSongId, songs],
+  );
+  const songSlides = useMemo(
+    () => selectedSong ? buildSongSlides(selectedSong) : [],
+    [selectedSong],
+  );
 
   const postProjectorCommand = useCallback((command: Record<string, unknown>) => {
     const channel = new BroadcastChannel("sermonbridge-projector");
@@ -123,6 +165,12 @@ export default function ProducerPage() {
       setManualMode(localStorage.getItem(PRODUCER_MANUAL_STORAGE_KEY) === "true");
       setSegments(readStoredSegments());
       setCurrentScripture(readCurrentScripture());
+      try {
+        setSongs(readStoredSongs(localStorage) as Song[]);
+      } catch (error) {
+        console.error("Could not load saved songs for the producer console.", error);
+      }
+      setSelectedSongId(localStorage.getItem(SELECTED_SONG_STORAGE_KEY) ?? "");
       const savedTheme = localStorage.getItem("sermonbridge-projector-theme");
       if (PROJECTOR_THEMES.some((theme) => theme.id === savedTheme)) {
         setProjectorTheme(savedTheme as ProjectorThemeId);
@@ -134,6 +182,16 @@ export default function ProducerPage() {
       if (event.key === "sermonbridge-current-scripture") setCurrentScripture(readCurrentScripture());
       if (event.key === PRODUCER_MANUAL_STORAGE_KEY) {
         setManualMode(event.newValue === "true");
+      }
+      if (event.key === SONG_STORAGE_KEY) {
+        try {
+          setSongs(readStoredSongs(localStorage) as Song[]);
+        } catch (error) {
+          console.error("Could not sync saved songs for the producer console.", error);
+        }
+      }
+      if (event.key === SELECTED_SONG_STORAGE_KEY) {
+        setSelectedSongId(event.newValue ?? "");
       }
     };
     window.addEventListener("storage", syncStorage);
@@ -203,6 +261,37 @@ export default function ProducerPage() {
     setStatus("Translations cleared");
   }
 
+  function chooseSong(songId: string) {
+    setSelectedSongId(songId);
+    setSongSlideIndex(0);
+    localStorage.setItem(SELECTED_SONG_STORAGE_KEY, songId);
+  }
+
+  function projectSong() {
+    if (!selectedSong) return;
+    localStorage.setItem(CURRENT_SONG_STORAGE_KEY, JSON.stringify(selectedSong));
+    postProjectorCommand({
+      type: SONG_COMMAND,
+      payload: { song: selectedSong, slideIndex: 0 },
+    });
+    setSongSlideIndex(0);
+    setStatus(`Showing ${selectedSong.title}`);
+  }
+
+  function sendSongSlide(index: number) {
+    if (!selectedSong || index < 0 || index >= songSlides.length) return;
+    setSongSlideIndex(index);
+    postProjectorCommand({ type: SONG_SLIDE_COMMAND, payload: index });
+    setStatus(`${selectedSong.title} · Slide ${index + 1} of ${songSlides.length}`);
+  }
+
+  function clearSong() {
+    localStorage.removeItem(CURRENT_SONG_STORAGE_KEY);
+    postProjectorCommand({ type: CLEAR_SONG_COMMAND });
+    setSongSlideIndex(0);
+    setStatus("Song cleared");
+  }
+
   return (
     <AppShell>
       <div className="mx-auto w-full max-w-[1500px] space-y-5">
@@ -246,6 +335,56 @@ export default function ProducerPage() {
                   className="aspect-video w-full border-0 bg-black"
                   loading="eager"
                 />
+              </section>
+            </ScrollReveal>
+
+            <ScrollReveal>
+              <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-xs font-semibold"><Music2 className="h-4 w-4" /> Song presentation</div>
+                  {selectedSong && (
+                    <button type="button" onClick={clearSong} className="text-[10px] font-semibold text-red-700">Clear song</button>
+                  )}
+                </div>
+                {songs.length === 0 ? (
+                  <p className="mt-3 text-xs leading-5 text-slate-400">Create a song in the Songs page to control its slides here.</p>
+                ) : (
+                  <>
+                    <label className="mt-4 block text-xs font-semibold text-slate-600">
+                      Select song
+                      <select value={selectedSongId} onChange={(event) => chooseSong(event.target.value)} className="mt-2 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal">
+                        <option value="">Choose a song</option>
+                        {songs.map((song) => <option key={song.id} value={song.id}>{song.title}</option>)}
+                      </select>
+                    </label>
+                    {selectedSong && (
+                      <>
+                        <button type="button" onClick={projectSong} className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#17352b] text-xs font-semibold text-white">
+                          <MonitorUp className="h-4 w-4" /> Show song
+                        </button>
+                        {songSlides.length > 0 && (
+                          <div className="mt-4 rounded-xl bg-[#10251e] p-4 text-white">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#d6bd86]">{songSlides[songSlideIndex]?.sectionLabel}</p>
+                            <div className="mt-3 space-y-1">
+                              {songSlides[songSlideIndex]?.lines.map((line: string, index: number) => (
+                                <p key={`${line}-${index}`} className="text-sm font-semibold leading-6">{line}</p>
+                              ))}
+                            </div>
+                            <div className="mt-4 flex items-center justify-between">
+                              <button type="button" onClick={() => sendSongSlide(songSlideIndex - 1)} disabled={songSlideIndex === 0} aria-label="Previous song slide" className="grid h-9 w-9 place-items-center rounded-lg border border-white/20 disabled:opacity-35">
+                                <ChevronLeft className="h-4 w-4" />
+                              </button>
+                              <span className="text-[10px] text-white/60">{songSlideIndex + 1} / {songSlides.length}</span>
+                              <button type="button" onClick={() => sendSongSlide(songSlideIndex + 1)} disabled={songSlideIndex >= songSlides.length - 1} aria-label="Next song slide" className="grid h-9 w-9 place-items-center rounded-lg border border-white/20 disabled:opacity-35">
+                                <ChevronRight className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
               </section>
             </ScrollReveal>
 

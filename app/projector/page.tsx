@@ -8,6 +8,14 @@ import {
   hasHeardVerseEnding,
 } from "@/lib/scripture-progression.mjs";
 import {
+  buildSongSlides,
+  CLEAR_SONG_COMMAND,
+  CURRENT_SONG_STORAGE_KEY,
+  isSong as isStoredSong,
+  SONG_COMMAND,
+  SONG_SLIDE_COMMAND,
+} from "@/lib/song-presentation.mjs";
+import {
   DEFAULT_PROJECTOR_FONT,
   DEFAULT_PROJECTOR_FONT_SIZE,
   DEFAULT_PROJECTOR_FONT_WEIGHT,
@@ -37,6 +45,27 @@ type Scripture = {
   verses: Array<{ verse_number: number; content: string }>;
   copyright?: string;
 };
+
+type SongSection = {
+  id: string;
+  type: "verse" | "chorus" | "prechorus" | "bridge" | "outro";
+  label: string;
+  lines: string[];
+};
+
+type Song = {
+  id: string;
+  title: string;
+  author: string;
+  key: string;
+  sections: SongSection[];
+  createdAt: number;
+  updatedAt: number;
+};
+
+function isSong(value: unknown): value is Song {
+  return isStoredSong(value);
+}
 
 function isScripture(value: unknown): value is Scripture {
   if (!value || typeof value !== "object") return false;
@@ -127,6 +156,8 @@ function readSavedSentences() {
 
 export default function ProjectorPage() {
   const [scripture, setScripture] = useState<Scripture | null>(null);
+  const [song, setSong] = useState<Song | null>(null);
+  const [songSlideIndex, setSongSlideIndex] = useState(0);
   const [visibleVerseIndex, setVisibleVerseIndex] = useState(0);
   const [sentences, setSentences] = useState<ProjectedSentence[]>([]);
   const [layout, setLayout] = useState("sermon");
@@ -146,6 +177,7 @@ export default function ProjectorPage() {
   const feedRef = useRef<HTMLDivElement | null>(null);
   const scriptureStateRef = useRef<Scripture | null>(null);
   const scriptureSpeechRef = useRef("");
+  const songStateRef = useRef<Song | null>(null);
   const visibleVerseIndexRef = useRef(0);
   const scriptureClearTimerRef = useRef<number | null>(null);
   const projectedScriptureKeyRef = useRef<string | null>(null);
@@ -210,11 +242,27 @@ export default function ProjectorPage() {
       clearScripture();
     }, 120_000);
   }, [clearScripture]);
+  const clearSong = useCallback(() => {
+    setSong(null);
+    songStateRef.current = null;
+    setSongSlideIndex(0);
+    localStorage.removeItem(CURRENT_SONG_STORAGE_KEY);
+  }, []);
+  const receiveSong = useCallback((value: unknown, slideIndex = 0) => {
+    if (!isSong(value)) return;
+    const slideCount = buildSongSlides(value).length;
+    setSong(value);
+    songStateRef.current = value;
+    setSongSlideIndex(slideCount > 0 ? Math.min(Math.max(slideIndex, 0), slideCount - 1) : 0);
+    setProjectedMedia(null);
+    localStorage.setItem(CURRENT_SONG_STORAGE_KEY, JSON.stringify(value));
+  }, []);
   const receiveScripture = useCallback((passage: Scripture) => {
     const key = JSON.stringify(passage);
     if (projectedScriptureKeyRef.current === key) return;
     projectedScriptureKeyRef.current = key;
     scriptureStateRef.current = passage;
+    clearSong();
     scriptureContinuationRef.current = null;
     scriptureSpeechRef.current = "";
     visibleVerseIndexRef.current = 0;
@@ -223,7 +271,7 @@ export default function ProjectorPage() {
     setLayout("both");
     setScriptureProjectionError("");
     scheduleScriptureClear();
-  }, [scheduleScriptureClear]);
+  }, [clearSong, scheduleScriptureClear]);
   const continueScripture = useCallback(async (passage: Scripture, verseNumber: number) => {
     const nextReference = getNextVerseReference(passage.reference.normalized, verseNumber);
     const lookupVersion = passage.lookupVersion
@@ -315,6 +363,7 @@ export default function ProjectorPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const savedScripture = localStorage.getItem("sermonbridge-current-scripture");
+      const savedSong = localStorage.getItem(CURRENT_SONG_STORAGE_KEY);
       const savedLayout = localStorage.getItem("sermonbridge-projector-layout");
       if (savedScripture) {
         try {
@@ -329,6 +378,15 @@ export default function ProjectorPage() {
         }
       } else if (savedLayout) {
         setLayout(savedLayout);
+      }
+      if (savedSong) {
+        try {
+          const parsed: unknown = JSON.parse(savedSong);
+          if (isSong(parsed)) receiveSong(parsed);
+          else console.error("Saved song presentation has an invalid format.");
+        } catch (error) {
+          console.error("Could not read saved song presentation.", error);
+        }
       }
       const savedSentences = readSavedSentences();
       activeSessionRef.current = savedSentences.sessionId;
@@ -364,15 +422,34 @@ export default function ProjectorPage() {
           console.error("Received projector scripture with an invalid format.");
         }
       }
+      if (event.data?.type === SONG_COMMAND && event.data.payload && typeof event.data.payload === "object") {
+        const payload = event.data.payload as { song?: unknown; slideIndex?: unknown };
+        if (isSong(payload.song)) {
+          receiveSong(payload.song, typeof payload.slideIndex === "number" ? payload.slideIndex : 0);
+        }
+      }
+      if (event.data?.type === SONG_SLIDE_COMMAND && typeof event.data.payload === "number") {
+        setSongSlideIndex((current) => {
+          const slideCount = songStateRef.current
+            ? buildSongSlides(songStateRef.current).length
+            : 0;
+          return slideCount > 0
+            ? Math.min(Math.max(event.data.payload as number, 0), slideCount - 1)
+            : current;
+        });
+      }
+      if (event.data?.type === CLEAR_SONG_COMMAND) clearSong();
       if (event.data?.type === "session-start" && typeof event.data.payload === "string") {
         activeSessionRef.current = event.data.payload;
         setSentences([]);
         clearScripture();
+        clearSong();
       }
       if (event.data?.type === "session-stop" && event.data.payload === activeSessionRef.current) {
         activeSessionRef.current = null;
         setSentences([]);
         clearScripture();
+        clearSong();
       }
       if (event.data?.type === "scripture-speech" && typeof event.data.payload === "string") {
         const passage = scriptureStateRef.current;
@@ -495,6 +572,19 @@ export default function ProjectorPage() {
         const fontWeight = Number(event.newValue);
         if (isProjectorFontWeight(fontWeight)) setProjectorFontWeight(fontWeight);
       }
+      if (event.key === CURRENT_SONG_STORAGE_KEY) {
+        if (!event.newValue) {
+          clearSong();
+          return;
+        }
+        try {
+          const parsed: unknown = JSON.parse(event.newValue);
+          if (isSong(parsed)) receiveSong(parsed);
+          else console.error("Stored song presentation has an invalid format.");
+        } catch (error) {
+          console.error("Could not read stored song presentation.", error);
+        }
+      }
     };
     const scriptureStorageListener = (event: StorageEvent) => {
       if (event.key !== "sermonbridge-current-scripture" || !event.newValue) return;
@@ -531,7 +621,7 @@ export default function ProjectorPage() {
         scriptureClearTimerRef.current = null;
       }
     };
-  }, [receiveScripture, continueScripture, clearScripture, scheduleScriptureClear]);
+  }, [receiveScripture, continueScripture, clearScripture, clearSong, receiveSong, scheduleScriptureClear]);
 
   useEffect(() => {
     const feed = feedRef.current;
@@ -551,6 +641,8 @@ export default function ProjectorPage() {
   const theme = PROJECTOR_THEMES.find((item) => item.id === themeId) ?? PROJECTOR_THEMES[0];
   const font = PROJECTOR_FONTS.find((item) => item.id === projectorFont) ?? PROJECTOR_FONTS[0];
   const visibleVerse = scripture?.verses[visibleVerseIndex] ?? null;
+  const songSlides = song ? buildSongSlides(song) : [];
+  const songSlide = songSlides[songSlideIndex] ?? null;
   const fontScale = projectorFontSize / 100;
   const showTranslation = layout === "sermon" || layout === "both" || layout === "original";
   const showScripture = layout === "scripture" || layout === "both";
@@ -670,6 +762,70 @@ export default function ProjectorPage() {
               )}
             </>
           )}
+        </div>
+      ) : song && songSlide ? (
+        <div
+          className="absolute inset-0 z-20 flex items-center justify-center overflow-hidden px-8 py-10 text-center sm:px-[8vw]"
+          style={{
+            background: `radial-gradient(circle at 50% 18%, ${theme.accent}24, transparent 32%), linear-gradient(145deg, ${theme.background}, ${theme.background} 55%, ${theme.foreground}12%)`,
+          }}
+        >
+          <div className="absolute inset-x-0 top-0 h-px" style={{ background: `linear-gradient(90deg, transparent, ${theme.accent}, transparent)` }} />
+          <div className="absolute -left-[12vw] -top-[18vw] h-[42vw] w-[42vw] rounded-full border opacity-20" style={{ borderColor: theme.accent }} />
+          <div className="absolute -bottom-[18vw] -right-[10vw] h-[38vw] w-[38vw] rounded-full border opacity-15" style={{ borderColor: theme.accent }} />
+          <div className="relative mx-auto w-full max-w-[1400px]">
+            <div className="flex items-center justify-center gap-3">
+              <span className="h-px w-10 sm:w-20" style={{ background: theme.line }} />
+              <p
+                className="text-[clamp(0.62rem,0.9vw,0.88rem)] font-semibold uppercase tracking-[0.32em]"
+                style={{ color: theme.accent }}
+              >
+                {songSlide.sectionLabel}
+              </p>
+              <span className="h-px w-10 sm:w-20" style={{ background: theme.line }} />
+            </div>
+            <div
+              key={`${song.id}-${songSlide.id}`}
+              className="projector-verse-enter mt-8 sm:mt-10"
+              aria-live="polite"
+            >
+              <div className="space-y-3 sm:space-y-5">
+                {songSlide.lines.map((line: string, index: number) => (
+                  <p
+                    key={`${line}-${index}`}
+                    className="break-words leading-[1.18] tracking-[-0.025em]"
+                    style={{
+                      color: theme.foreground,
+                      fontWeight: projectorFontWeight,
+                      fontSize: scaledFontSize(1.55, 4.25, 5.2, fontScale),
+                      textShadow: `0 8px 38px ${theme.background}`,
+                    }}
+                  >
+                    {line}
+                  </p>
+                ))}
+              </div>
+            </div>
+            <div className="mt-10 flex flex-col items-center gap-2 sm:mt-14">
+              <p className="text-[clamp(0.72rem,1vw,1rem)] font-semibold tracking-[0.08em]" style={{ color: theme.foreground }}>
+                {song.title}
+              </p>
+              {(song.author || song.key) && (
+                <p className="text-[clamp(0.58rem,0.72vw,0.72rem)] uppercase tracking-[0.18em]" style={{ color: theme.muted }}>
+                  {[song.author, song.key ? `Key ${song.key}` : ""].filter(Boolean).join(" · ")}
+                </p>
+              )}
+            </div>
+            <div className="mt-6 flex items-center justify-center gap-2" aria-hidden="true">
+              {songSlides.map((slide, index) => (
+                <span
+                  key={slide.id}
+                  className={`h-1.5 rounded-full transition-all duration-500 ${index === songSlideIndex ? "w-8" : "w-1.5 opacity-45"}`}
+                  style={{ backgroundColor: index === songSlideIndex ? theme.accent : theme.muted }}
+                />
+              ))}
+            </div>
+          </div>
         </div>
       ) : (
       <div className="relative mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-col items-center justify-center px-8 py-8 text-center sm:px-[8vw] sm:py-10 lg:px-[11vw]">
