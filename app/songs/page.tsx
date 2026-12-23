@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import {
   BookOpenText,
@@ -248,18 +249,26 @@ export default function SongsPage() {
     <AppShell>
       <div className="mx-auto w-full max-w-[1500px] space-y-5">
         <ScrollReveal>
-          <section className="relative overflow-hidden rounded-2xl bg-[#10251e] px-5 py-8 text-white shadow-xl sm:px-8 sm:py-10">
-            <div className="absolute -right-16 -top-24 h-72 w-72 rounded-full bg-[#d6bd86]/20 blur-3xl" />
-            <div className="absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-emerald-400/10 blur-3xl" />
-            <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-              <div>
+          <section className="relative min-h-[310px] overflow-hidden rounded-2xl bg-[#10251e] text-white shadow-xl sm:min-h-[360px]">
+            <Image
+              src="/song-music-hero.jpg"
+              alt="Musician playing a guitar"
+              fill
+              unoptimized
+              sizes="(max-width: 1500px) 100vw, 1500px"
+              className="object-cover object-center"
+              priority
+            />
+            <div className="absolute inset-0 bg-[#07130f]/75" />
+            <div className="relative flex min-h-[310px] flex-col justify-end px-5 py-8 sm:min-h-[360px] sm:px-8 sm:py-10">
+              <div className="max-w-3xl">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#d6bd86]">Worship presentation</p>
-                <h1 className="mt-3 text-3xl font-semibold sm:text-4xl">Song Lyrics Studio</h1>
-                <p className="mt-3 max-w-2xl text-sm leading-6 text-white/70">
-                  Create polished, easy-to-read song slides for the choir and congregation.
+                <h1 className="mt-3 text-3xl font-semibold sm:text-5xl">Song Lyrics Studio</h1>
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-white/80 sm:text-base">
+                  Create, organize, preview, and present choir lyrics so every verse and chorus is easy for the congregation to follow.
                 </p>
               </div>
-              <button type="button" onClick={resetEditor} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 text-xs font-semibold text-white transition hover:bg-white/20">
+              <button type="button" onClick={resetEditor} className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 text-xs font-semibold text-white transition hover:bg-white/20 sm:w-auto sm:self-start">
                 <Plus className="h-4 w-4" /> New song
               </button>
             </div>
@@ -380,14 +389,13 @@ export default function SongsPage() {
             <section className="space-y-4">
               <div className="overflow-hidden rounded-2xl border border-slate-200 bg-[#10251e] text-white shadow-xl">
                 <div className="relative px-5 py-6">
-                  <div className="absolute -right-10 -top-14 h-40 w-40 rounded-full bg-[#d6bd86]/20 blur-2xl" />
                   <div className="relative">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#d6bd86]">Projector preview</p>
                     <h2 className="mt-2 text-xl font-semibold">{previewSong?.title || "Untitled song"}</h2>
                     <p className="mt-1 text-xs text-white/60">{previewSong?.author || "Add an author"}{previewSong?.key ? ` · Key ${previewSong.key}` : ""}</p>
                   </div>
                 </div>
-                <div className="min-h-[270px] bg-gradient-to-b from-[#17352b] to-[#091711] px-5 py-8 text-center">
+                <div className="min-h-[270px] bg-[#091711] px-5 py-8 text-center">
                   {previewSlides.length > 0 ? (
                     <>
                       <p className="text-[10px] font-semibold uppercase tracking-[0.26em] text-[#d6bd86]">{previewSlides[0].sectionLabel}</p>

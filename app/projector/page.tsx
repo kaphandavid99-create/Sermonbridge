@@ -11,9 +11,12 @@ import {
   buildSongSlides,
   CLEAR_SONG_COMMAND,
   CURRENT_SONG_STORAGE_KEY,
+  findSongSlideIndexForSpeech,
   isSong as isStoredSong,
   SONG_COMMAND,
   SONG_SLIDE_COMMAND,
+  SONG_SPEECH_COMMAND,
+  SONG_AUTO_ADVANCE_STORAGE_KEY,
 } from "@/lib/song-presentation.mjs";
 import {
   DEFAULT_PROJECTOR_FONT,
@@ -177,6 +180,8 @@ export default function ProjectorPage() {
   const feedRef = useRef<HTMLDivElement | null>(null);
   const scriptureStateRef = useRef<Scripture | null>(null);
   const scriptureSpeechRef = useRef("");
+  const songSpeechRef = useRef("");
+  const songSlideIndexRef = useRef(0);
   const songStateRef = useRef<Song | null>(null);
   const visibleVerseIndexRef = useRef(0);
   const scriptureClearTimerRef = useRef<number | null>(null);
@@ -230,6 +235,7 @@ export default function ProjectorPage() {
     projectedScriptureKeyRef.current = null;
     scriptureContinuationRef.current = null;
     scriptureSpeechRef.current = "";
+    songSpeechRef.current = "";
     setScriptureProjectionError("");
     localStorage.removeItem("sermonbridge-current-scripture");
   }, []);
@@ -246,6 +252,7 @@ export default function ProjectorPage() {
     setSong(null);
     songStateRef.current = null;
     setSongSlideIndex(0);
+    songSlideIndexRef.current = 0;
     localStorage.removeItem(CURRENT_SONG_STORAGE_KEY);
   }, []);
   const receiveSong = useCallback((value: unknown, slideIndex = 0) => {
@@ -253,7 +260,9 @@ export default function ProjectorPage() {
     const slideCount = buildSongSlides(value).length;
     setSong(value);
     songStateRef.current = value;
-    setSongSlideIndex(slideCount > 0 ? Math.min(Math.max(slideIndex, 0), slideCount - 1) : 0);
+    const nextIndex = slideCount > 0 ? Math.min(Math.max(slideIndex, 0), slideCount - 1) : 0;
+    songSlideIndexRef.current = nextIndex;
+    setSongSlideIndex(nextIndex);
     setProjectedMedia(null);
     localStorage.setItem(CURRENT_SONG_STORAGE_KEY, JSON.stringify(value));
   }, []);
@@ -265,6 +274,7 @@ export default function ProjectorPage() {
     clearSong();
     scriptureContinuationRef.current = null;
     scriptureSpeechRef.current = "";
+    songSpeechRef.current = "";
     visibleVerseIndexRef.current = 0;
     setVisibleVerseIndex(0);
     setScripture(passage);
@@ -428,15 +438,51 @@ export default function ProjectorPage() {
           receiveSong(payload.song, typeof payload.slideIndex === "number" ? payload.slideIndex : 0);
         }
       }
-      if (event.data?.type === SONG_SLIDE_COMMAND && typeof event.data.payload === "number") {
-        setSongSlideIndex((current) => {
-          const slideCount = songStateRef.current
-            ? buildSongSlides(songStateRef.current).length
+      if (event.data?.type === SONG_SLIDE_COMMAND) {
+        const payload = event.data.payload;
+        const slidePayload = payload && typeof payload === "object"
+          ? payload as { song?: unknown; slideIndex?: unknown }
+          : null;
+        if (slidePayload && isSong(slidePayload.song)) {
+          const slideIndex = typeof slidePayload.slideIndex === "number"
+            ? slidePayload.slideIndex
             : 0;
-          return slideCount > 0
-            ? Math.min(Math.max(event.data.payload as number, 0), slideCount - 1)
-            : current;
-        });
+          receiveSong(slidePayload.song, slideIndex);
+        } else if (typeof payload === "number") {
+          setSongSlideIndex((current) => {
+            const slideCount = songStateRef.current
+              ? buildSongSlides(songStateRef.current).length
+              : 0;
+            const nextIndex = slideCount > 0
+              ? Math.min(Math.max(payload, 0), slideCount - 1)
+              : current;
+            songSlideIndexRef.current = nextIndex;
+            return nextIndex;
+          });
+        }
+      }
+      if (event.data?.type === SONG_SPEECH_COMMAND && typeof event.data.payload === "string") {
+        const activeSong = songStateRef.current;
+        if (
+          activeSong &&
+          localStorage.getItem(SONG_AUTO_ADVANCE_STORAGE_KEY) !== "false"
+        ) {
+          songSpeechRef.current = `${songSpeechRef.current} ${event.data.payload}`
+            .trim()
+            .slice(-600);
+          const slides = buildSongSlides(activeSong);
+          const currentIndex = songSlideIndexRef.current;
+          const nextIndex = findSongSlideIndexForSpeech(
+            songSpeechRef.current,
+            slides,
+            currentIndex,
+          );
+          if (nextIndex >= 0) {
+            songSlideIndexRef.current = nextIndex;
+            setSongSlideIndex(nextIndex);
+            songSpeechRef.current = "";
+          }
+        }
       }
       if (event.data?.type === CLEAR_SONG_COMMAND) clearSong();
       if (event.data?.type === "session-start" && typeof event.data.payload === "string") {

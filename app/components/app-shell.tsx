@@ -160,7 +160,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div>
             <div className="editorial-heading text-[20px] leading-none text-[#fbf8ee]">Sermon Bridge</div>
-            <div className="mt-2 text-[9px] font-semibold uppercase tracking-[0.22em] text-[#aebcaf]">The sanctuary desk</div>
+            <div className="mt-2 hidden items-center gap-2 lg:flex">
+              <span className="shrink-0 text-[8px] font-semibold uppercase tracking-[0.14em] text-[#aebcaf]">Powered by</span>
+              <div className="relative h-6 w-[92px] shrink-0 overflow-hidden rounded-sm">
+                <Image src="/brand.jpeg" alt="Gaveware logo" fill unoptimized sizes="92px" className="object-contain" />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -188,10 +193,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <PwaInstallButton />
-        <div className="mt-auto shrink-0 border-t border-white/[0.08] px-5 py-5">
+        <div className="mt-auto shrink-0 border-t border-white/[0.08] px-5 py-5 lg:hidden">
           <div className="flex items-center justify-center gap-3">
             <span className="shrink-0 text-[9px] font-semibold uppercase tracking-[0.16em] text-[#aebcaf]">Powered by</span>
-            <div className="relative h-8 w-[112px] shrink-0 overflow-hidden rounded-md bg-[#020b1a]">
+            <div className="relative h-8 w-[112px] shrink-0 overflow-hidden rounded-md">
               <Image src="/brand.jpeg" alt="Gaveware logo" fill unoptimized sizes="112px" className="object-contain" />
             </div>
           </div>

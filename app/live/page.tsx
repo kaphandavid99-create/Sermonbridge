@@ -5,6 +5,7 @@ import {
   PRODUCER_CANDIDATE_EVENT,
   readProducerManualMode,
 } from "@/lib/producer-protocol.mjs";
+import { SONG_SPEECH_COMMAND } from "@/lib/song-presentation.mjs";
 import {
   Languages, MonitorUp, Pause, Play, RotateCcw, Square, Volume2,
 } from "lucide-react";
@@ -851,6 +852,10 @@ export default function LivePage() {
     const scriptureSpeechChannel = new BroadcastChannel("sermonbridge-projector");
     scriptureSpeechChannel.postMessage({
       type: "scripture-speech",
+      payload: normalizedText,
+    });
+    scriptureSpeechChannel.postMessage({
+      type: SONG_SPEECH_COMMAND,
       payload: normalizedText,
     });
     scriptureSpeechChannel.close();

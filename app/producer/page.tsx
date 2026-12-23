@@ -24,7 +24,9 @@ import {
   buildSongSlides,
   CLEAR_SONG_COMMAND,
   CURRENT_SONG_STORAGE_KEY,
+  getSongSectionStarts,
   readStoredSongs,
+  SONG_AUTO_ADVANCE_STORAGE_KEY,
   SELECTED_SONG_STORAGE_KEY,
   SONG_COMMAND,
   SONG_SLIDE_COMMAND,
@@ -114,6 +116,7 @@ export default function ProducerPage() {
   const [songs, setSongs] = useState<Song[]>([]);
   const [selectedSongId, setSelectedSongId] = useState("");
   const [songSlideIndex, setSongSlideIndex] = useState(0);
+  const [songAutoAdvance, setSongAutoAdvance] = useState(true);
   const [status, setStatus] = useState("Automatic projection is active");
   const [projectorTheme, setProjectorTheme] = useState<ProjectorThemeId>("cathedral");
 
@@ -123,6 +126,10 @@ export default function ProducerPage() {
   );
   const songSlides = useMemo(
     () => selectedSong ? buildSongSlides(selectedSong) : [],
+    [selectedSong],
+  );
+  const songSections = useMemo(
+    () => selectedSong ? getSongSectionStarts(selectedSong) : [],
     [selectedSong],
   );
 
@@ -171,6 +178,7 @@ export default function ProducerPage() {
         console.error("Could not load saved songs for the producer console.", error);
       }
       setSelectedSongId(localStorage.getItem(SELECTED_SONG_STORAGE_KEY) ?? "");
+      setSongAutoAdvance(localStorage.getItem(SONG_AUTO_ADVANCE_STORAGE_KEY) !== "false");
       const savedTheme = localStorage.getItem("sermonbridge-projector-theme");
       if (PROJECTOR_THEMES.some((theme) => theme.id === savedTheme)) {
         setProjectorTheme(savedTheme as ProjectorThemeId);
@@ -192,6 +200,9 @@ export default function ProducerPage() {
       }
       if (event.key === SELECTED_SONG_STORAGE_KEY) {
         setSelectedSongId(event.newValue ?? "");
+      }
+      if (event.key === SONG_AUTO_ADVANCE_STORAGE_KEY) {
+        setSongAutoAdvance(event.newValue !== "false");
       }
     };
     window.addEventListener("storage", syncStorage);
@@ -281,7 +292,10 @@ export default function ProducerPage() {
   function sendSongSlide(index: number) {
     if (!selectedSong || index < 0 || index >= songSlides.length) return;
     setSongSlideIndex(index);
-    postProjectorCommand({ type: SONG_SLIDE_COMMAND, payload: index });
+    postProjectorCommand({
+      type: SONG_SLIDE_COMMAND,
+      payload: { song: selectedSong, slideIndex: index },
+    });
     setStatus(`${selectedSong.title} · Slide ${index + 1} of ${songSlides.length}`);
   }
 
@@ -290,6 +304,15 @@ export default function ProducerPage() {
     postProjectorCommand({ type: CLEAR_SONG_COMMAND });
     setSongSlideIndex(0);
     setStatus("Song cleared");
+  }
+
+  function toggleSongAutoAdvance() {
+    setSongAutoAdvance((current) => {
+      const next = !current;
+      localStorage.setItem(SONG_AUTO_ADVANCE_STORAGE_KEY, String(next));
+      setStatus(next ? "Song auto-advance enabled" : "Song auto-advance paused");
+      return next;
+    });
   }
 
   return (
@@ -357,6 +380,24 @@ export default function ProducerPage() {
                         {songs.map((song) => <option key={song.id} value={song.id}>{song.title}</option>)}
                       </select>
                     </label>
+                    <button
+                      type="button"
+                      onClick={toggleSongAutoAdvance}
+                      aria-pressed={songAutoAdvance}
+                      className={`mt-3 flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-semibold transition ${
+                        songAutoAdvance
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                          : "border-slate-200 bg-slate-50 text-slate-600"
+                      }`}
+                    >
+                      <span>
+                        <span className="block">Auto-advance from microphone</span>
+                        <span className="mt-1 block text-[10px] font-normal opacity-70">
+                          {songAutoAdvance ? "Listening for the next lyrics" : "Manual slide control"}
+                        </span>
+                      </span>
+                      <span className={`h-2.5 w-2.5 rounded-full ${songAutoAdvance ? "bg-emerald-500" : "bg-slate-400"}`} />
+                    </button>
                     {selectedSong && (
                       <>
                         <button type="button" onClick={projectSong} className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#17352b] text-xs font-semibold text-white">
@@ -378,6 +419,51 @@ export default function ProducerPage() {
                               <button type="button" onClick={() => sendSongSlide(songSlideIndex + 1)} disabled={songSlideIndex >= songSlides.length - 1} aria-label="Next song slide" className="grid h-9 w-9 place-items-center rounded-lg border border-white/20 disabled:opacity-35">
                                 <ChevronRight className="h-4 w-4" />
                               </button>
+                            </div>
+                          </div>
+                        )}
+                        {songSections.length > 0 && (
+                          <div className="mt-4">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Jump to section</p>
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {songSections.map((section) => (
+                                <button
+                                  key={section.id}
+                                  type="button"
+                                  onClick={() => sendSongSlide(section.slideIndex)}
+                                  className={`rounded-lg border px-3 py-2 text-[11px] font-semibold transition ${
+                                    songSlides[songSlideIndex]?.sectionId === section.id
+                                      ? "border-[#17352b] bg-[#17352b] text-white"
+                                      : "border-slate-200 hover:bg-slate-50"
+                                  }`}
+                                >
+                                  {section.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {songSlides.length > 1 && (
+                          <div className="mt-4">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Choose a slide</p>
+                            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                              {songSlides.map((slide, index) => (
+                                <button
+                                  key={slide.id}
+                                  type="button"
+                                  onClick={() => sendSongSlide(index)}
+                                  className={`rounded-lg border px-3 py-2 text-left transition ${
+                                    index === songSlideIndex
+                                      ? "border-[#17352b] bg-[#17352b] text-white"
+                                      : "border-slate-200 hover:bg-slate-50"
+                                  }`}
+                                >
+                                  <span className="block text-[10px] font-semibold uppercase tracking-[0.12em]">{slide.sectionLabel}</span>
+                                  <span className={`mt-1 block truncate text-[10px] ${index === songSlideIndex ? "text-white/70" : "text-slate-500"}`}>
+                                    {slide.lines.join(" · ")}
+                                  </span>
+                                </button>
+                              ))}
                             </div>
                           </div>
                         )}
