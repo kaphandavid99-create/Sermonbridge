@@ -145,6 +145,7 @@ export default function ProjectorPage() {
   const [fullscreenError, setFullscreenError] = useState("");
   const feedRef = useRef<HTMLDivElement | null>(null);
   const scriptureStateRef = useRef<Scripture | null>(null);
+  const scriptureSpeechRef = useRef("");
   const visibleVerseIndexRef = useRef(0);
   const scriptureClearTimerRef = useRef<number | null>(null);
   const projectedScriptureKeyRef = useRef<string | null>(null);
@@ -196,6 +197,7 @@ export default function ProjectorPage() {
     setVisibleVerseIndex(0);
     projectedScriptureKeyRef.current = null;
     scriptureContinuationRef.current = null;
+    scriptureSpeechRef.current = "";
     setScriptureProjectionError("");
     localStorage.removeItem("sermonbridge-current-scripture");
   }, []);
@@ -214,6 +216,7 @@ export default function ProjectorPage() {
     projectedScriptureKeyRef.current = key;
     scriptureStateRef.current = passage;
     scriptureContinuationRef.current = null;
+    scriptureSpeechRef.current = "";
     visibleVerseIndexRef.current = 0;
     setVisibleVerseIndex(0);
     setScripture(passage);
@@ -375,12 +378,16 @@ export default function ProjectorPage() {
         const passage = scriptureStateRef.current;
         const index = visibleVerseIndexRef.current;
         const verse = passage?.verses[index];
-        if (verse && hasHeardVerseEnding(event.data.payload, verse.content)) {
+        scriptureSpeechRef.current = `${scriptureSpeechRef.current} ${event.data.payload}`
+          .trim()
+          .slice(-600);
+        if (verse && hasHeardVerseEnding(scriptureSpeechRef.current, verse.content)) {
           scheduleScriptureClear();
           const nextIndex = Math.min(index + 1, passage.verses.length - 1);
           if (nextIndex !== index) {
             visibleVerseIndexRef.current = nextIndex;
             setVisibleVerseIndex(nextIndex);
+            scriptureSpeechRef.current = "";
           } else {
             void continueScripture(passage, verse.verse_number);
           }

@@ -16,6 +16,13 @@ test("normalizes punctuation and accents for speech matching", () => {
   assert.equal(hasHeardVerseEnding("et la lumière brille!", "Et la lumière brille."), true);
 });
 
+test("tolerates speech recognition mistakes and trailing praise", () => {
+  assert.equal(hasHeardVerseEnding(
+    "that whoever believes in him should not perish but have eternal live amen",
+    "that whoever believes in him should not perish, but have eternal life.",
+  ), true);
+});
+
 test("builds the next verse reference from a displayed passage", () => {
   assert.equal(getNextVerseReference("John 3:16", 16), "John 3:17");
   assert.equal(getNextVerseReference("1 John 3:16-17", 17), "1 John 3:18");
