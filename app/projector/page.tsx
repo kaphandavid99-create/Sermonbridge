@@ -143,11 +143,40 @@ export default function ProjectorPage() {
   const scriptureClearTimerRef = useRef<number | null>(null);
   const projectedScriptureKeyRef = useRef<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const videoRecoveryTimerRef = useRef<number | null>(null);
+  const videoRecoveryAttemptsRef = useRef(0);
   const activeSessionRef = useRef<string | null>(null);
   const hasAutoScrolledRef = useRef(false);
   const mediaRequestRef = useRef(0);
   const videoRepeatModeRef = useRef<"once" | "continuous">("once");
   const repeatOncePlayedRef = useRef(false);
+  const recoverProjectedVideo = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || videoRecoveryAttemptsRef.current >= 2) {
+      setVideoPlaybackBlocked(true);
+      return;
+    }
+    if (videoRecoveryTimerRef.current !== null) {
+      window.clearTimeout(videoRecoveryTimerRef.current);
+    }
+    videoRecoveryAttemptsRef.current += 1;
+    videoRecoveryTimerRef.current = window.setTimeout(() => {
+      videoRecoveryTimerRef.current = null;
+      const savedTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      const restorePosition = () => {
+        if (Number.isFinite(video.duration) && savedTime < video.duration) {
+          video.currentTime = savedTime;
+        }
+        video.muted = isVideoMuted;
+        void video.play().catch((error: unknown) => {
+          console.error("Could not recover projected video playback.", error);
+          setVideoPlaybackBlocked(true);
+        });
+      };
+      video.addEventListener("loadedmetadata", restorePosition, { once: true });
+      video.load();
+    }, 900);
+  }, [isVideoMuted]);
   const clearScripture = useCallback(() => {
     if (scriptureClearTimerRef.current !== null) {
       window.clearTimeout(scriptureClearTimerRef.current);
@@ -184,6 +213,11 @@ export default function ProjectorPage() {
 
   useEffect(() => {
     if (projectedMedia?.kind !== "video") return;
+    if (videoRecoveryTimerRef.current !== null) {
+      window.clearTimeout(videoRecoveryTimerRef.current);
+      videoRecoveryTimerRef.current = null;
+    }
+    videoRecoveryAttemptsRef.current = 0;
     const video = videoRef.current;
     if (!video) return;
 
@@ -374,6 +408,10 @@ export default function ProjectorPage() {
       }
       if (event.data?.type === "clear-media") {
         mediaRequestRef.current += 1;
+        if (videoRecoveryTimerRef.current !== null) {
+          window.clearTimeout(videoRecoveryTimerRef.current);
+          videoRecoveryTimerRef.current = null;
+        }
         setProjectedMedia(null);
         setIsVideoMuted(false);
         setVideoPlaybackBlocked(false);
@@ -511,8 +549,22 @@ export default function ProjectorPage() {
                 controls
                 muted={isVideoMuted}
                 playsInline
+                preload="auto"
                 onVolumeChange={(event) => setIsVideoMuted(event.currentTarget.muted)}
-                onPlaying={() => setVideoPlaybackBlocked(false)}
+                onPlaying={() => {
+                  videoRecoveryAttemptsRef.current = 0;
+                  if (videoRecoveryTimerRef.current !== null) {
+                    window.clearTimeout(videoRecoveryTimerRef.current);
+                    videoRecoveryTimerRef.current = null;
+                  }
+                  setVideoPlaybackBlocked(false);
+                }}
+                onWaiting={recoverProjectedVideo}
+                onStalled={recoverProjectedVideo}
+                onError={() => {
+                  setVideoPlaybackBlocked(true);
+                  setMediaProjectionError("The video could not be decoded. Try re-uploading it in MP4 format.");
+                }}
                 onEnded={() => {
                   const video = videoRef.current;
                   if (!video) return;
@@ -554,6 +606,11 @@ export default function ProjectorPage() {
                 >
                   {isVideoMuted ? "Play video muted" : "Play video with sound"}
                 </button>
+              )}
+              {mediaProjectionError && (
+                <p role="alert" className="absolute bottom-5 left-1/2 z-30 -translate-x-1/2 rounded-lg bg-black/80 px-4 py-2 text-sm text-white">
+                  {mediaProjectionError}
+                </p>
               )}
             </>
           )}
