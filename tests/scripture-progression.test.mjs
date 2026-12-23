@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hasHeardVerseEnding } from "../lib/scripture-progression.mjs";
+import {
+  getNextVerseReference,
+  hasHeardVerseEnding,
+} from "../lib/scripture-progression.mjs";
 
 test("only advances when the exact verse ending is heard", () => {
   assert.equal(hasHeardVerseEnding("the beginning was the word", "In the beginning was the Word"), true);
@@ -11,4 +14,10 @@ test("only advances when the exact verse ending is heard", () => {
 
 test("normalizes punctuation and accents for speech matching", () => {
   assert.equal(hasHeardVerseEnding("et la lumière brille!", "Et la lumière brille."), true);
+});
+
+test("builds the next verse reference from a displayed passage", () => {
+  assert.equal(getNextVerseReference("John 3:16", 16), "John 3:17");
+  assert.equal(getNextVerseReference("1 John 3:16-17", 17), "1 John 3:18");
+  assert.equal(getNextVerseReference("John 3", 16), null);
 });

@@ -95,6 +95,7 @@ type ScriptureCandidate = {
   };
   translation: string;
   source?: string;
+  lookupVersion?: string;
   copyright?: string;
   verses: Array<{ verse_number: number; content: string }>;
   confidence?: number;
@@ -1016,18 +1017,22 @@ export default function LivePage() {
       const projectableMatch = projectableMatches[projectableMatches.length - 1];
       if (projectableMatch) {
         const reference = projectableMatch.reference.normalized;
-        setScriptureCandidates([projectableMatch]);
+        const matchWithVersion: ScriptureCandidate = {
+          ...projectableMatch,
+          lookupVersion: bibleVersion,
+        };
+        setScriptureCandidates([matchWithVersion]);
         const candidateChannel = new BroadcastChannel("sermonbridge-projector");
         candidateChannel.postMessage({
           type: PRODUCER_CANDIDATE_EVENT,
-          payload: projectableMatch,
+          payload: matchWithVersion,
         });
         candidateChannel.close();
         if (getSavedProducerManual()) {
           setStatus(`Scripture detected for producer review: ${reference} · ${projectableMatch.translation}`);
         } else if (localStorage.getItem("setting-auto-project") !== "false") {
-          projectScripture(projectableMatch);
-          setStatus(`Scripture detected: ${reference} · ${projectableMatch.translation}`);
+          projectScripture(matchWithVersion);
+          setStatus(`Scripture detected: ${reference} · ${matchWithVersion.translation}`);
         } else {
           setStatus(`Scripture detected for review: ${reference} · ${projectableMatch.translation}`);
         }

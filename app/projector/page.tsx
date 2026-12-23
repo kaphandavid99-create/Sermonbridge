@@ -3,7 +3,10 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { hasHeardVerseEnding } from "@/lib/scripture-progression.mjs";
+import {
+  getNextVerseReference,
+  hasHeardVerseEnding,
+} from "@/lib/scripture-progression.mjs";
 import {
   DEFAULT_PROJECTOR_FONT,
   DEFAULT_PROJECTOR_FONT_SIZE,
@@ -29,6 +32,8 @@ import { ProjectorThreeBackdrop } from "../components/projector-three-backdrop";
 type Scripture = {
   reference: { normalized: string };
   translation?: string;
+  source?: string;
+  lookupVersion?: string;
   verses: Array<{ verse_number: number; content: string }>;
   copyright?: string;
 };
@@ -133,6 +138,7 @@ export default function ProjectorPage() {
   const [isVideoMuted, setIsVideoMuted] = useState(false);
   const [videoPlaybackBlocked, setVideoPlaybackBlocked] = useState(false);
   const [mediaProjectionError, setMediaProjectionError] = useState("");
+  const [scriptureProjectionError, setScriptureProjectionError] = useState("");
   const [isProjectorOutput, setIsProjectorOutput] = useState(false);
   const [isBrowserOutput, setIsBrowserOutput] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -142,6 +148,7 @@ export default function ProjectorPage() {
   const visibleVerseIndexRef = useRef(0);
   const scriptureClearTimerRef = useRef<number | null>(null);
   const projectedScriptureKeyRef = useRef<string | null>(null);
+  const scriptureContinuationRef = useRef<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const videoRecoveryTimerRef = useRef<number | null>(null);
   const videoRecoveryAttemptsRef = useRef(0);
@@ -188,6 +195,8 @@ export default function ProjectorPage() {
     visibleVerseIndexRef.current = 0;
     setVisibleVerseIndex(0);
     projectedScriptureKeyRef.current = null;
+    scriptureContinuationRef.current = null;
+    setScriptureProjectionError("");
     localStorage.removeItem("sermonbridge-current-scripture");
   }, []);
   const scheduleScriptureClear = useCallback(() => {
@@ -204,12 +213,50 @@ export default function ProjectorPage() {
     if (projectedScriptureKeyRef.current === key) return;
     projectedScriptureKeyRef.current = key;
     scriptureStateRef.current = passage;
+    scriptureContinuationRef.current = null;
     visibleVerseIndexRef.current = 0;
     setVisibleVerseIndex(0);
     setScripture(passage);
     setLayout("both");
+    setScriptureProjectionError("");
     scheduleScriptureClear();
   }, [scheduleScriptureClear]);
+  const continueScripture = useCallback(async (passage: Scripture, verseNumber: number) => {
+    const nextReference = getNextVerseReference(passage.reference.normalized, verseNumber);
+    const lookupVersion = passage.lookupVersion
+      ?? localStorage.getItem("setting-bible-version")
+      ?? passage.translation;
+    if (!nextReference || !lookupVersion) return;
+
+    const requestKey = `${JSON.stringify(passage)}:${verseNumber}`;
+    if (scriptureContinuationRef.current === requestKey) return;
+    scriptureContinuationRef.current = requestKey;
+    setScriptureProjectionError("");
+
+    try {
+      const response = await fetch(
+        `/api/bible/search?q=${encodeURIComponent(nextReference)}&version=${encodeURIComponent(lookupVersion)}&includeQuotations=false`,
+      );
+      const data = await response.json() as {
+        error?: string;
+        matches?: unknown[];
+      };
+      if (!response.ok) throw new Error(data.error ?? "Could not load the next scripture verse.");
+      const match = data.matches?.find((candidate) =>
+        isScripture(candidate) && candidate.verses.some((verse) => verse.verse_number === verseNumber + 1),
+      );
+      if (!match || !isScripture(match)) throw new Error("The next scripture verse was not found.");
+      if (scriptureStateRef.current !== passage) return;
+      receiveScripture({ ...match, lookupVersion });
+    } catch (error) {
+      console.error("Could not automatically continue the projected scripture.", error);
+      setScriptureProjectionError("The next verse could not be loaded.");
+    } finally {
+      if (scriptureContinuationRef.current === requestKey) {
+        scriptureContinuationRef.current = null;
+      }
+    }
+  }, [receiveScripture]);
 
   useEffect(() => {
     if (projectedMedia?.kind !== "video") return;
@@ -334,6 +381,8 @@ export default function ProjectorPage() {
           if (nextIndex !== index) {
             visibleVerseIndexRef.current = nextIndex;
             setVisibleVerseIndex(nextIndex);
+          } else {
+            void continueScripture(passage, verse.verse_number);
           }
         }
       }
@@ -475,7 +524,7 @@ export default function ProjectorPage() {
         scriptureClearTimerRef.current = null;
       }
     };
-  }, [receiveScripture, clearScripture, scheduleScriptureClear]);
+  }, [receiveScripture, continueScripture, clearScripture, scheduleScriptureClear]);
 
   useEffect(() => {
     const feed = feedRef.current;
@@ -761,6 +810,11 @@ export default function ProjectorPage() {
               </div>
             ) : (
               <p style={{ color: theme.muted, fontWeight: projectorFontWeight, fontSize: scaledFixedFontSize(1.125, fontScale) }}>Waiting for scripture</p>
+            )}
+            {scriptureProjectionError && (
+              <p role="alert" className="mt-3 text-center text-sm font-semibold" style={{ color: theme.accent }}>
+                {scriptureProjectionError}
+              </p>
             )}
           </section>
         )}

@@ -24,6 +24,7 @@ type ProducerScriptureCandidate = {
   };
   translation: string;
   source?: string;
+  lookupVersion?: string;
   copyright?: string;
   verses: Array<{ verse_number: number; content: string }>;
 };
