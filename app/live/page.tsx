@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-  ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Languages, MonitorUp, Pause, Play, RotateCcw, Square, Volume2,
+  Languages, MonitorUp, Pause, Play, RotateCcw, Square, Volume2,
 } from "lucide-react";
 import { AppShell } from "../components/app-shell";
 import { ScrollReveal } from "../components/scroll-reveal";
@@ -834,6 +834,12 @@ export default function LivePage() {
       translation,
     ]).then(() => undefined);
     scheduleScriptureDetection(normalizedText, activeSessionId);
+    const scriptureSpeechChannel = new BroadcastChannel("sermonbridge-projector");
+    scriptureSpeechChannel.postMessage({
+      type: "scripture-speech",
+      payload: normalizedText,
+    });
+    scriptureSpeechChannel.close();
   }
 
   async function translateSegment(
@@ -1224,12 +1230,6 @@ export default function LivePage() {
     channel.close();
   }
 
-  function sendScriptureScroll(command: "up" | "down" | "top" | "bottom") {
-    const channel = new BroadcastChannel("sermonbridge-projector");
-    channel.postMessage({ type: "scripture-scroll", payload: command });
-    channel.close();
-  }
-
   const laptopMicrophone = findLaptopMicrophone(devices);
   const otherMicrophones = devices.filter((device) =>
     device.deviceId !== "default" && device.deviceId !== laptopMicrophone?.deviceId,
@@ -1415,24 +1415,6 @@ export default function LivePage() {
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-5">
             <span className="text-xs font-semibold">Scripture matches</span>
-            <div className="mt-3 rounded-lg border border-slate-100 bg-slate-50 p-3">
-              <p className="text-[11px] font-semibold text-slate-700">Projector passage controls</p>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => sendScriptureScroll("top")} disabled={scriptureCandidates.length === 0} aria-label="Scroll scripture to top" className="flex h-8 items-center justify-center gap-1 rounded-md border border-slate-200 bg-white text-[11px] font-medium text-slate-600 disabled:opacity-40">
-                  <ChevronsUp className="h-3.5 w-3.5" /> Top
-                </button>
-                <button type="button" onClick={() => sendScriptureScroll("up")} disabled={scriptureCandidates.length === 0} aria-label="Scroll scripture up" className="flex h-8 items-center justify-center gap-1 rounded-md border border-slate-200 bg-white text-[11px] font-medium text-slate-600 disabled:opacity-40">
-                  <ArrowUp className="h-3.5 w-3.5" /> Up
-                </button>
-                <button type="button" onClick={() => sendScriptureScroll("down")} disabled={scriptureCandidates.length === 0} aria-label="Scroll scripture down" className="flex h-8 items-center justify-center gap-1 rounded-md border border-slate-200 bg-white text-[11px] font-medium text-slate-600 disabled:opacity-40">
-                  <ArrowDown className="h-3.5 w-3.5" /> Down
-                </button>
-                <button type="button" onClick={() => sendScriptureScroll("bottom")} disabled={scriptureCandidates.length === 0} aria-label="Scroll scripture to bottom" className="flex h-8 items-center justify-center gap-1 rounded-md border border-slate-200 bg-white text-[11px] font-medium text-slate-600 disabled:opacity-40">
-                  <ChevronsDown className="h-3.5 w-3.5" /> Bottom
-                </button>
-              </div>
-              {scriptureCandidates.length === 0 && <p className="mt-2 text-[10px] leading-4 text-slate-400">Controls become available when a passage is projected.</p>}
-            </div>
             <div className="mt-3 space-y-3">
               {scriptureCandidates.length === 0 && <p className="text-xs leading-5 text-slate-400">Confirmed scripture references appear here. General spoken phrases are not projected as quotations.</p>}
               {scriptureCandidates.map((candidate) => (

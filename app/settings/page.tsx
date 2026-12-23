@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Save } from "lucide-react";
 import { AppShell } from "../components/app-shell";
 import { ScrollReveal } from "../components/scroll-reveal";
+import { ProjectorThemePreview } from "../components/projector-theme-preview";
 import {
   DEFAULT_PROJECTOR_FONT,
   DEFAULT_PROJECTOR_FONT_SIZE,
@@ -184,7 +185,7 @@ export default function SettingsPage() {
           <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2 className="text-sm font-semibold">Projector design</h2>
-              <p className="mt-1 text-xs text-slate-500">Choose one of 12 animated, high-contrast designs for sermon text and scripture.</p>
+              <p className="mt-1 text-xs text-slate-500">Choose one of 15 animated 3D designs for sermon text and scripture.</p>
             </div>
             <p className="text-[11px] text-slate-400">Applied when you save settings</p>
           </div>
@@ -209,23 +210,9 @@ export default function SettingsPage() {
                     fontFamily: theme.fontFamily,
                   }}
                 >
-                  <span
-                    aria-hidden="true"
-                    className="projector-preview-particle pointer-events-none absolute left-[22%] top-5 h-2 w-2 rounded-full"
-                    style={{ backgroundColor: theme.accent }}
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="projector-preview-particle pointer-events-none absolute right-[22%] top-8 h-1.5 w-1.5 rotate-45"
-                    style={{ backgroundColor: theme.accent, animationDelay: "-2s" }}
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="projector-preview-particle pointer-events-none absolute bottom-5 left-[38%] h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: theme.accent, animationDelay: "-3.5s" }}
-                  />
-                  <span className="relative text-sm font-medium">Sermon text preview</span>
-                  <span className="relative mt-2 text-[9px] font-semibold uppercase tracking-[0.2em]" style={{ color: theme.accent }}>Scripture reference</span>
+                  <ProjectorThemePreview themeId={theme.id} accent={theme.accent} />
+                  <span className="relative z-10 text-sm font-medium drop-shadow-lg">Sermon text preview</span>
+                  <span className="relative z-10 mt-2 text-[9px] font-semibold uppercase tracking-[0.2em] drop-shadow-lg" style={{ color: theme.accent }}>Scripture reference</span>
                 </div>
                 <div className="flex items-start justify-between gap-2 px-2 py-2.5">
                   <div>

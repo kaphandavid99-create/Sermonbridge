@@ -43,6 +43,16 @@ test("deleted devices no longer occupy the pairing list", () => {
   assert.deepEqual(service.listDevices(created.sessionId), []);
 });
 
+test("a fresh pairing token can be issued for an existing session", () => {
+  const service = new RemotePairingService();
+  const created = service.createSession();
+  const firstToken = created.pairingToken;
+  const nextToken = service.createAdditionalPairingToken(created.sessionId);
+  assert.ok(nextToken);
+  assert.notEqual(nextToken, firstToken);
+  assert.ok(service.validatePairing(created.sessionId, nextToken));
+});
+
 test("PC credentials and command state are isolated by session", () => {
   const service = new RemotePairingService();
   const first = service.createSession();

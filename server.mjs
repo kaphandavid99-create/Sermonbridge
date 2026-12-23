@@ -126,6 +126,18 @@ const httpServer = http.createServer(async (req, res) => {
         status: "awaiting_approval",
       });
     }
+    if (req.method === "POST" && url.pathname === "/api/remote/action") {
+      const body = await readJson(req);
+      const authorization = String(req.headers.authorization || "");
+      const pcSecret = authorization.replace(/^Bearer /, "");
+      const session = pairing.validatePc(String(body.sessionId || ""), pcSecret);
+      if (!session) return sendJson(res, 401, { error: "Invalid or expired PC session credentials." });
+      if (body.action === "new-pairing-token") {
+        const pairingToken = pairing.createAdditionalPairingToken(session.id);
+        return sendJson(res, 200, { pairingToken });
+      }
+      return sendJson(res, 400, { error: "Unsupported PC action." });
+    }
     await handle(req, res);
   } catch (error) {
     if (!res.headersSent) sendJson(res, 400, { error: error instanceof Error ? error.message : "Bad request." });

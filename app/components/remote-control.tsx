@@ -198,6 +198,7 @@ export function RemoteControl() {
     authParams: {
       sessionId,
       role,
+      credential,
       ...(deviceId ? { deviceId } : {}),
     },
     authHeaders: { Authorization: `Bearer ${credential}` },
@@ -432,12 +433,11 @@ export function RemoteControl() {
       if (raw) {
         const credentials = JSON.parse(raw) as { sessionId?: string; pcSecret?: string };
         if (credentials.sessionId && credentials.pcSecret) {
-          pcCredentialsRef.current = {
-            sessionId: credentials.sessionId,
-            pcSecret: credentials.pcSecret,
-          };
-          await connectPcSocket(credentials.sessionId, credentials.pcSecret);
-          if (USE_HOSTED_RELAY) {
+          try {
+            pcCredentialsRef.current = {
+              sessionId: credentials.sessionId,
+              pcSecret: credentials.pcSecret,
+            };
             const result = await remoteApiRequest("/api/remote/action", credentials.pcSecret, {
               sessionId: credentials.sessionId,
               action: "new-pairing-token",
@@ -445,8 +445,13 @@ export function RemoteControl() {
             const link = `${window.location.origin}/?remoteSession=${encodeURIComponent(credentials.sessionId)}&remoteToken=${encodeURIComponent(result.pairingToken)}`;
             setPairLink(link);
             setQrDataUrl(await QRCode.toDataURL(link, { width: 320, margin: 2 }));
+            await connectPcSocket(credentials.sessionId, credentials.pcSecret);
+            return;
+          } catch (caught) {
+            localStorage.removeItem(PC_CREDENTIALS_KEY);
+            pcCredentialsRef.current = null;
+            setError(caught instanceof Error ? caught.message : "The saved pairing session expired.");
           }
-          return;
         }
       }
       const response = await fetch("/api/remote/session", { method: "POST" });

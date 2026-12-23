@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
+import { hasHeardVerseEnding } from "@/lib/scripture-progression.mjs";
 import {
   DEFAULT_PROJECTOR_FONT,
   DEFAULT_PROJECTOR_FONT_SIZE,
@@ -121,6 +122,7 @@ function readSavedSentences() {
 
 export default function ProjectorPage() {
   const [scripture, setScripture] = useState<Scripture | null>(null);
+  const [visibleVerseIndex, setVisibleVerseIndex] = useState(0);
   const [sentences, setSentences] = useState<ProjectedSentence[]>([]);
   const [layout, setLayout] = useState("sermon");
   const [themeId, setThemeId] = useState<ProjectorThemeId>(DEFAULT_PROJECTOR_THEME);
@@ -136,23 +138,49 @@ export default function ProjectorPage() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState("");
   const feedRef = useRef<HTMLDivElement | null>(null);
-  const scriptureRef = useRef<HTMLDivElement | null>(null);
-  const scriptureDismissTimerRef = useRef<number | null>(null);
+  const scriptureStateRef = useRef<Scripture | null>(null);
+  const visibleVerseIndexRef = useRef(0);
+  const scriptureClearTimerRef = useRef<number | null>(null);
   const projectedScriptureKeyRef = useRef<string | null>(null);
-  const isProjectorOutputRef = useRef(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const activeSessionRef = useRef<string | null>(null);
   const hasAutoScrolledRef = useRef(false);
   const mediaRequestRef = useRef(0);
   const videoRepeatModeRef = useRef<"once" | "continuous">("once");
   const repeatOncePlayedRef = useRef(false);
+  const clearScripture = useCallback(() => {
+    if (scriptureClearTimerRef.current !== null) {
+      window.clearTimeout(scriptureClearTimerRef.current);
+      scriptureClearTimerRef.current = null;
+    }
+    setScripture(null);
+    setLayout("sermon");
+    scriptureStateRef.current = null;
+    visibleVerseIndexRef.current = 0;
+    setVisibleVerseIndex(0);
+    projectedScriptureKeyRef.current = null;
+    localStorage.removeItem("sermonbridge-current-scripture");
+  }, []);
+  const scheduleScriptureClear = useCallback(() => {
+    if (scriptureClearTimerRef.current !== null) {
+      window.clearTimeout(scriptureClearTimerRef.current);
+    }
+    scriptureClearTimerRef.current = window.setTimeout(() => {
+      scriptureClearTimerRef.current = null;
+      clearScripture();
+    }, 120_000);
+  }, [clearScripture]);
   const receiveScripture = useCallback((passage: Scripture) => {
     const key = JSON.stringify(passage);
     if (projectedScriptureKeyRef.current === key) return;
     projectedScriptureKeyRef.current = key;
+    scriptureStateRef.current = passage;
+    visibleVerseIndexRef.current = 0;
+    setVisibleVerseIndex(0);
     setScripture(passage);
     setLayout("both");
-  }, []);
+    scheduleScriptureClear();
+  }, [scheduleScriptureClear]);
 
   useEffect(() => {
     if (projectedMedia?.kind !== "video") return;
@@ -172,7 +200,6 @@ export default function ProjectorPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const isOutput = new URLSearchParams(window.location.search).get("output") === "1";
-      isProjectorOutputRef.current = isOutput;
       setIsProjectorOutput(isOutput);
       setIsBrowserOutput(
         isOutput && !isTauri(),
@@ -209,9 +236,7 @@ export default function ProjectorPage() {
         try {
           const parsed: unknown = JSON.parse(savedScripture);
           if (isScripture(parsed)) {
-            projectedScriptureKeyRef.current = JSON.stringify(parsed);
-            setScripture(parsed);
-            setLayout("both");
+            receiveScripture(parsed);
           } else {
             console.error("Saved projector scripture has an invalid format.");
           }
@@ -255,37 +280,28 @@ export default function ProjectorPage() {
           console.error("Received projector scripture with an invalid format.");
         }
       }
-      if (event.data.type === "scripture-scroll" && !isProjectorOutputRef.current) {
-        window.dispatchEvent(new CustomEvent("sermonbridge-projector-scripture-scroll", {
-          detail: event.data.payload,
-        }));
-      }
-      if (event.data.type === "scripture-position") {
-        window.dispatchEvent(new CustomEvent("sermonbridge-projector-scripture-position", {
-          detail: event.data.payload,
-        }));
-      }
-      if (event.data.type === "scripture-position-request" && !isProjectorOutputRef.current) {
-        const passage = scriptureRef.current;
-        if (passage) {
-          const maxScroll = passage.scrollHeight - passage.clientHeight;
-          channel.postMessage({
-            type: "scripture-position",
-            payload: maxScroll > 0 ? passage.scrollTop / maxScroll : 0,
-          });
-        }
-      }
       if (event.data?.type === "session-start" && typeof event.data.payload === "string") {
         activeSessionRef.current = event.data.payload;
         setSentences([]);
-        setScripture(null);
-        projectedScriptureKeyRef.current = null;
+        clearScripture();
       }
       if (event.data?.type === "session-stop" && event.data.payload === activeSessionRef.current) {
         activeSessionRef.current = null;
         setSentences([]);
-        setScripture(null);
-        projectedScriptureKeyRef.current = null;
+        clearScripture();
+      }
+      if (event.data?.type === "scripture-speech" && typeof event.data.payload === "string") {
+        const passage = scriptureStateRef.current;
+        const index = visibleVerseIndexRef.current;
+        const verse = passage?.verses[index];
+        if (verse && hasHeardVerseEnding(event.data.payload, verse.content)) {
+          scheduleScriptureClear();
+          const nextIndex = Math.min(index + 1, passage.verses.length - 1);
+          if (nextIndex !== index) {
+            visibleVerseIndexRef.current = nextIndex;
+            setVisibleVerseIndex(nextIndex);
+          }
+        }
       }
       if (event.data?.type === "clear-translations") setSentences([]);
       if (event.data?.type === "translation" && typeof event.data.payload === "string") {
@@ -413,8 +429,12 @@ export default function ProjectorPage() {
       window.removeEventListener("storage", scriptureStorageListener);
       window.removeEventListener("sermonbridge-scripture", scriptureListener);
       window.clearTimeout(timer);
+      if (scriptureClearTimerRef.current !== null) {
+        window.clearTimeout(scriptureClearTimerRef.current);
+        scriptureClearTimerRef.current = null;
+      }
     };
-  }, [receiveScripture]);
+  }, [receiveScripture, clearScripture, scheduleScriptureClear]);
 
   useEffect(() => {
     const feed = feedRef.current;
@@ -431,143 +451,9 @@ export default function ProjectorPage() {
     return () => window.cancelAnimationFrame(frame);
   }, [sentences]);
 
-  useEffect(() => {
-    const passage = scriptureRef.current;
-    if (!passage) return;
-
-    if (scriptureDismissTimerRef.current !== null) {
-      window.clearTimeout(scriptureDismissTimerRef.current);
-      scriptureDismissTimerRef.current = null;
-    }
-    passage.scrollTop = 0;
-    const maxScroll = passage.scrollHeight - passage.clientHeight;
-    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    const wordCount = passage.textContent?.trim().split(/\s+/).filter(Boolean).length ?? 0;
-    const durationMs = Math.max(6_000, (wordCount / 100) * 60_000);
-    const pixelsPerMs = maxScroll / durationMs;
-    let frameId: number | null = null;
-    let startTimer: number | null = null;
-    let previousFrameTime = 0;
-    let targetScrollTop = 0;
-    let userScrolled = false;
-    const scrollChannel = new BroadcastChannel("sermonbridge-projector");
-    const scheduleDismissal = () => {
-      if (scriptureDismissTimerRef.current !== null) return;
-      scriptureDismissTimerRef.current = window.setTimeout(() => {
-        scriptureDismissTimerRef.current = null;
-        setScripture(null);
-        setLayout("sermon");
-        projectedScriptureKeyRef.current = null;
-        const savedScripture = localStorage.getItem("sermonbridge-current-scripture");
-        if (savedScripture === JSON.stringify(scripture)) {
-          localStorage.removeItem("sermonbridge-current-scripture");
-        }
-      }, 60_000);
-    };
-    const checkPassageEnd = () => {
-      if (passage.scrollTop + passage.clientHeight >= passage.scrollHeight - 2) {
-        scheduleDismissal();
-      } else if (scriptureDismissTimerRef.current !== null) {
-        window.clearTimeout(scriptureDismissTimerRef.current);
-        scriptureDismissTimerRef.current = null;
-      }
-      if (!isProjectorOutput) {
-        const currentMaxScroll = passage.scrollHeight - passage.clientHeight;
-        const progress = currentMaxScroll > 0 ? passage.scrollTop / currentMaxScroll : 0;
-        scrollChannel.postMessage({ type: "scripture-position", payload: progress });
-      }
-    };
-
-    const stopAutoScroll = () => {
-      userScrolled = true;
-      if (startTimer !== null) window.clearTimeout(startTimer);
-      if (frameId !== null) window.cancelAnimationFrame(frameId);
-    };
-    const handleRemoteScroll = (event: Event) => {
-      const command = (event as CustomEvent<unknown>).detail;
-      if (command !== "up" && command !== "down" && command !== "top" && command !== "bottom") return;
-      stopAutoScroll();
-      const currentMaxScroll = passage.scrollHeight - passage.clientHeight;
-      let targetScrollTop = passage.scrollTop;
-      if (command === "top") targetScrollTop = 0;
-      if (command === "bottom") targetScrollTop = currentMaxScroll;
-      if (command === "up") targetScrollTop -= Math.max(100, passage.clientHeight * 0.65);
-      if (command === "down") targetScrollTop += Math.max(100, passage.clientHeight * 0.65);
-      targetScrollTop = Math.max(0, Math.min(targetScrollTop, currentMaxScroll));
-
-      if (targetScrollTop < currentMaxScroll - 2 && scriptureDismissTimerRef.current !== null) {
-        window.clearTimeout(scriptureDismissTimerRef.current);
-        scriptureDismissTimerRef.current = null;
-      }
-      passage.scrollTo({
-        top: targetScrollTop,
-        behavior: prefersReducedMotion ? "auto" : "smooth",
-      });
-      if (
-        targetScrollTop >= currentMaxScroll - 2 &&
-        Math.abs(targetScrollTop - passage.scrollTop) < 2
-      ) {
-        scheduleDismissal();
-      }
-    };
-    const handleRemotePosition = (event: Event) => {
-      if (!isProjectorOutput) return;
-      const progress = (event as CustomEvent<unknown>).detail;
-      if (typeof progress !== "number" || !Number.isFinite(progress)) return;
-      stopAutoScroll();
-      const currentMaxScroll = passage.scrollHeight - passage.clientHeight;
-      passage.scrollTop = Math.max(0, Math.min(progress, 1)) * currentMaxScroll;
-    };
-
-    const advance = (time: number) => {
-      if (userScrolled) return;
-      const elapsed = previousFrameTime === 0 ? 0 : Math.min(time - previousFrameTime, 100);
-      previousFrameTime = time;
-      const currentMaxScroll = passage.scrollHeight - passage.clientHeight;
-      targetScrollTop = Math.min(targetScrollTop + elapsed * pixelsPerMs, currentMaxScroll);
-      passage.scrollTop = targetScrollTop;
-      if (passage.scrollTop < currentMaxScroll) {
-        frameId = window.requestAnimationFrame(advance);
-      } else {
-        scheduleDismissal();
-      }
-    };
-
-    passage.addEventListener("scroll", checkPassageEnd, { passive: true });
-    passage.addEventListener("wheel", stopAutoScroll, { passive: true });
-    passage.addEventListener("touchstart", stopAutoScroll, { passive: true });
-    window.addEventListener("sermonbridge-projector-scripture-scroll", handleRemoteScroll);
-    window.addEventListener("sermonbridge-projector-scripture-position", handleRemotePosition);
-    if (isProjectorOutput) {
-      scrollChannel.postMessage({ type: "scripture-position-request" });
-    }
-    if (maxScroll <= 0) {
-      scheduleDismissal();
-    } else if (!prefersReducedMotion) {
-      startTimer = window.setTimeout(() => {
-        frameId = window.requestAnimationFrame(advance);
-      }, 2_000);
-    }
-
-    return () => {
-      if (scriptureDismissTimerRef.current !== null) {
-        window.clearTimeout(scriptureDismissTimerRef.current);
-        scriptureDismissTimerRef.current = null;
-      }
-      if (startTimer !== null) window.clearTimeout(startTimer);
-      if (frameId !== null) window.cancelAnimationFrame(frameId);
-      passage.removeEventListener("scroll", checkPassageEnd);
-      passage.removeEventListener("wheel", stopAutoScroll);
-      passage.removeEventListener("touchstart", stopAutoScroll);
-      window.removeEventListener("sermonbridge-projector-scripture-scroll", handleRemoteScroll);
-      window.removeEventListener("sermonbridge-projector-scripture-position", handleRemotePosition);
-      scrollChannel?.close();
-    };
-  }, [scripture, isProjectorOutput]);
-
   const theme = PROJECTOR_THEMES.find((item) => item.id === themeId) ?? PROJECTOR_THEMES[0];
   const font = PROJECTOR_FONTS.find((item) => item.id === projectorFont) ?? PROJECTOR_FONTS[0];
+  const visibleVerse = scripture?.verses[visibleVerseIndex] ?? null;
   const fontScale = projectorFontSize / 100;
   const showTranslation = layout === "sermon" || layout === "both" || layout === "original";
   const showScripture = layout === "scripture" || layout === "both";
@@ -773,33 +659,37 @@ export default function ProjectorPage() {
                     </span>
                   )}
                 </div>
-                <div
-                  ref={scriptureRef}
-                  className={`projector-scripture mx-auto ${layout === "both" ? "max-h-[18vh] sm:max-h-[20vh]" : "max-h-[43vh] sm:max-h-[48vh]"} max-w-[1180px] overflow-y-auto pr-2 text-left`}
-                  style={{ color: theme.foreground }}
-                  aria-live="polite"
-                >
-                  <div className={layout === "both" ? "space-y-2 sm:space-y-3" : "space-y-3 sm:space-y-4"}>
-                    {scripture.verses.map((verse) => (
-                      <p
-                        key={verse.verse_number}
-                        className="relative break-words pl-[1.8em] leading-[1.45] tracking-[-0.015em] sm:pl-[2.1em]"
-                        style={{
-                          fontWeight: projectorFontWeight,
-                          fontSize: scaledFontSize(1.05, layout === "both" ? 2.15 : 2.6, layout === "both" ? 2.35 : 3.2, fontScale),
-                        }}
+                <div className="mx-auto max-w-[1180px] text-left" aria-live="polite">
+                  {visibleVerse && (
+                    <div
+                      key={`${scripture.reference.normalized}-${visibleVerse.verse_number}`}
+                      className="projector-verse-enter relative break-words pl-[1.8em] leading-[1.45] tracking-[-0.015em] sm:pl-[2.1em]"
+                      style={{
+                        fontWeight: projectorFontWeight,
+                        fontSize: scaledFontSize(1.05, layout === "both" ? 2.15 : 2.6, layout === "both" ? 2.35 : 3.2, fontScale),
+                      }}
+                    >
+                      <span
+                        className="absolute left-0 top-[0.22em] w-[1.35em] text-right text-[0.62em] font-semibold tabular-nums"
+                        style={{ color: theme.accent }}
+                        aria-label={`Verse ${visibleVerse.verse_number}`}
                       >
-                        <span
-                          className="absolute left-0 top-[0.22em] w-[1.35em] text-right text-[0.62em] font-semibold tabular-nums"
-                          style={{ color: theme.accent }}
-                          aria-label={`Verse ${verse.verse_number}`}
-                        >
-                          {verse.verse_number}
-                        </span>
-                        {verse.content}
-                      </p>
-                    ))}
-                  </div>
+                        {visibleVerse.verse_number}
+                      </span>
+                      <span className="projector-verse-text">{visibleVerse.content}</span>
+                    </div>
+                  )}
+                </div>
+                <div className="mx-auto mt-4 flex max-w-[1180px] items-center justify-center gap-2" aria-hidden="true">
+                  {scripture.verses.map((verse, index) => (
+                    <span
+                      key={verse.verse_number}
+                      className={`h-1.5 rounded-full transition-all duration-500 ${
+                        index === visibleVerseIndex ? "w-8" : "w-1.5 opacity-45"
+                      }`}
+                      style={{ backgroundColor: index <= visibleVerseIndex ? theme.accent : theme.muted }}
+                    />
+                  ))}
                 </div>
                 {scripture.copyright && (
                   <p className={`mx-auto max-w-[1100px] text-center text-[clamp(0.55rem,0.8vw,0.8rem)] leading-5 ${

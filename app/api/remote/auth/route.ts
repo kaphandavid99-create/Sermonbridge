@@ -1,5 +1,5 @@
-import { authorizeRemoteClient } from "@/lib/remote-cloud";
-import { getRemoteCredential, remoteJsonError, requiredString } from "@/lib/remote-route";
+import { authorizeRemoteClient, readBearer } from "@/lib/remote-cloud";
+import { remoteJsonError, requiredString } from "@/lib/remote-route";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -8,11 +8,15 @@ export async function GET(request: Request) {
     if (role !== "pc" && role !== "phone") {
       return Response.json({ error: "Role must be pc or phone." }, { status: 400 });
     }
+    const sessionId = requiredString(url.searchParams.get("sessionId"), "Session ID");
+    const credential = readBearer(request) ??
+      requiredString(url.searchParams.get("credential"), "Remote authorization");
+    const deviceId = url.searchParams.get("deviceId");
     const tokenRequest = await authorizeRemoteClient({
-      sessionId: requiredString(url.searchParams.get("sessionId"), "Session ID"),
+      sessionId,
       role,
-      credential: getRemoteCredential(request),
-      deviceId: url.searchParams.get("deviceId") || undefined,
+      credential,
+      deviceId: deviceId || undefined,
     });
     return Response.json(tokenRequest, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

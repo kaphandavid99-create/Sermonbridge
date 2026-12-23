@@ -303,6 +303,19 @@ textarea:focus-visible {
   animation: projector-line-enter 420ms ease-out both;
 }
 
+.projector-verse-enter {
+  animation: projector-verse-enter 720ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: 50% 50%;
+  perspective: 1200px;
+}
+
+.projector-verse-text {
+  display: inline-block;
+  text-shadow:
+    0 0 18px rgba(255, 194, 92, 0.16),
+    0 8px 32px rgba(0, 0, 0, 0.34);
+}
+
 .projector-preview-particle {
   opacity: 0.8;
   animation: projector-preview-float 5s ease-in-out infinite alternate;
@@ -325,8 +338,23 @@ textarea:focus-visible {
   to { transform: translate3d(7px, -6px, 0); }
 }
 
+@keyframes projector-verse-enter {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translate3d(0, 26px, -140px) rotateX(8deg) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0) rotateX(0) scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .projector-line-enter,
+  .projector-verse-enter,
   .projector-preview-particle {
     animation: none;
   }
