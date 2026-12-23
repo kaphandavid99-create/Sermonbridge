@@ -344,18 +344,18 @@ export default function ProducerPage() {
           </section>
         </ScrollReveal>
 
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(340px,.75fr)]">
-          <div className="space-y-5">
+        <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(340px,.75fr)]">
+          <div className="min-w-0 space-y-5">
             <ScrollReveal>
               <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
                   <div className="flex items-center gap-2 text-xs font-semibold"><Eye className="h-4 w-4" /> Projector preview</div>
-                  <span className="text-[10px] text-slate-400">Live same-origin preview</span>
+                  <span className="hidden text-[10px] text-slate-400 sm:inline">Live same-origin preview</span>
                 </div>
                 <iframe
                   title="Live projector preview"
                   src="/projector"
-                  className="aspect-video w-full border-0 bg-black"
+                  className="block aspect-video w-full min-w-0 max-w-full border-0 bg-black"
                   loading="eager"
                 />
               </section>
@@ -452,14 +452,14 @@ export default function ProducerPage() {
                                   key={slide.id}
                                   type="button"
                                   onClick={() => sendSongSlide(index)}
-                                  className={`rounded-lg border px-3 py-2 text-left transition ${
+                                  className={`min-w-0 w-full rounded-lg border px-3 py-2 text-left transition ${
                                     index === songSlideIndex
                                       ? "border-[#17352b] bg-[#17352b] text-white"
                                       : "border-slate-200 hover:bg-slate-50"
                                   }`}
                                 >
                                   <span className="block text-[10px] font-semibold uppercase tracking-[0.12em]">{slide.sectionLabel}</span>
-                                  <span className={`mt-1 block truncate text-[10px] ${index === songSlideIndex ? "text-white/70" : "text-slate-500"}`}>
+                                  <span className={`mt-1 block min-w-0 truncate text-[10px] ${index === songSlideIndex ? "text-white/70" : "text-slate-500"}`}>
                                     {slide.lines.join(" · ")}
                                   </span>
                                 </button>
@@ -501,7 +501,7 @@ export default function ProducerPage() {
             </ScrollReveal>
           </div>
 
-          <div className="space-y-5">
+          <div className="min-w-0 space-y-5">
             <ScrollReveal>
               <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
                 <div className="flex items-center gap-2 text-xs font-semibold"><MonitorUp className="h-4 w-4" /> Scripture review</div>
@@ -561,9 +561,9 @@ export default function ProducerPage() {
                 {mediaItems.length === 0 && <p className="mt-3 text-xs text-slate-400">No media is available.</p>}
                 <div className="mt-3 grid gap-2">
                   {mediaItems.map((item) => (
-                    <button key={item.id} type="button" onClick={() => projectMedia(item)} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-left text-xs hover:bg-slate-50">
-                      <span className="truncate">{item.filename}</span>
-                      <span className="ml-2 text-[10px] uppercase text-slate-400">{item.kind}</span>
+                    <button key={item.id} type="button" onClick={() => projectMedia(item)} className="flex min-w-0 items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-left text-xs hover:bg-slate-50">
+                      <span className="min-w-0 flex-1 truncate">{item.filename}</span>
+                      <span className="ml-2 shrink-0 text-[10px] uppercase text-slate-400">{item.kind}</span>
                     </button>
                   ))}
                 </div>
