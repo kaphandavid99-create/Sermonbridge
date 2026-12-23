@@ -247,9 +247,9 @@ export default function SongsPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto w-full max-w-[1500px] space-y-5">
+      <div className="mx-auto w-full max-w-[1500px] space-y-6">
         <ScrollReveal>
-          <section className="relative min-h-[310px] overflow-hidden rounded-2xl bg-[#10251e] text-white shadow-xl sm:min-h-[360px]">
+          <section className="relative min-h-[300px] overflow-hidden rounded-2xl bg-[#10251e] text-white shadow-xl sm:min-h-[340px]">
             <Image
               src="/song-music-hero.jpg"
               alt="Musician playing a guitar"
@@ -260,16 +260,16 @@ export default function SongsPage() {
               priority
             />
             <div className="absolute inset-0 bg-[#07130f]/75" />
-            <div className="relative flex min-h-[310px] flex-col justify-end px-5 py-8 sm:min-h-[360px] sm:px-8 sm:py-10">
+            <div className="relative flex min-h-[300px] flex-col justify-end gap-7 px-5 py-8 sm:min-h-[340px] sm:px-8 sm:py-10 xl:flex-row xl:items-end xl:justify-between xl:gap-10 xl:px-10 xl:py-9">
               <div className="max-w-3xl">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#d6bd86]">Worship presentation</p>
-                <h1 className="mt-3 text-3xl font-semibold sm:text-5xl">Song Lyrics Studio</h1>
-                <p className="mt-3 max-w-2xl text-sm leading-6 text-white/80 sm:text-base">
+                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#d6bd86]">Worship presentation</p>
+                <h1 className="mt-3 text-3xl font-semibold sm:text-5xl xl:text-6xl">Song Lyrics Studio</h1>
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-white/80 sm:text-base sm:leading-7">
                   Create, organize, preview, and present choir lyrics so every verse and chorus is easy for the congregation to follow.
                 </p>
               </div>
-              <button type="button" onClick={resetEditor} className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 text-xs font-semibold text-white transition hover:bg-white/20 sm:w-auto sm:self-start">
-                <Plus className="h-4 w-4" /> New song
+              <button type="button" onClick={resetEditor} className="flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 text-sm font-semibold text-white transition hover:bg-white/20 sm:w-auto sm:self-start xl:self-auto">
+                <Plus className="h-4 w-4" /> Create a song
               </button>
             </div>
           </section>
@@ -281,9 +281,9 @@ export default function SongsPage() {
           </p>
         )}
 
-        <div className="grid gap-5 xl:grid-cols-[340px_minmax(0,1fr)_360px]">
-          <ScrollReveal>
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] 2xl:gap-6">
+          <ScrollReveal className="min-w-0 xl:col-start-2 xl:row-start-1">
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-sm font-semibold">Song library</h2>
@@ -291,7 +291,7 @@ export default function SongsPage() {
                 </div>
                 <ListMusic className="h-5 w-5 text-[#17352b]" />
               </div>
-              <div className="mt-4 space-y-2">
+              <div className="mt-4 space-y-2 xl:max-h-[300px] xl:overflow-y-auto xl:pr-1">
                 {songs.length === 0 && (
                   <p className="rounded-xl bg-slate-50 px-4 py-8 text-center text-xs leading-5 text-slate-500">
                     Your saved songs will appear here.
@@ -314,8 +314,8 @@ export default function SongsPage() {
             </section>
           </ScrollReveal>
 
-          <ScrollReveal>
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <ScrollReveal className="min-w-0 xl:col-start-1 xl:row-span-2 xl:row-start-1 xl:self-start">
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <div className="flex items-center gap-3">
                 <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#17352b] text-white">
                   <Music2 className="h-5 w-5" />
@@ -343,9 +343,9 @@ export default function SongsPage() {
 
               <div className="mt-6 space-y-4">
                 {sections.map((section, index) => (
-                  <div key={section.id} className="rounded-xl border border-slate-200 p-4">
+                  <div key={section.id} className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 sm:p-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                      <label className="text-xs font-semibold text-slate-600">
+                      <label className="w-full shrink-0 text-xs font-semibold text-slate-600 sm:w-[145px]">
                         Section
                         <select value={section.type} onChange={(event) => updateSection(section.id, { type: event.target.value as SectionDraft["type"] })} className="mt-2 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal capitalize">
                           <option value="verse">Verse</option>
@@ -385,8 +385,8 @@ export default function SongsPage() {
             </section>
           </ScrollReveal>
 
-          <ScrollReveal>
-            <section className="space-y-4">
+          <ScrollReveal className="min-w-0 xl:col-start-2 xl:row-start-2">
+            <section className="min-w-0 space-y-4">
               <div className="overflow-hidden rounded-2xl border border-slate-200 bg-[#10251e] text-white shadow-xl">
                 <div className="relative px-5 py-6">
                   <div className="relative">
@@ -395,13 +395,13 @@ export default function SongsPage() {
                     <p className="mt-1 text-xs text-white/60">{previewSong?.author || "Add an author"}{previewSong?.key ? ` · Key ${previewSong.key}` : ""}</p>
                   </div>
                 </div>
-                <div className="min-h-[270px] bg-[#091711] px-5 py-8 text-center">
+                <div className="min-h-[270px] bg-[#091711] px-4 py-8 text-center sm:px-5">
                   {previewSlides.length > 0 ? (
                     <>
                       <p className="text-[10px] font-semibold uppercase tracking-[0.26em] text-[#d6bd86]">{previewSlides[0].sectionLabel}</p>
                       <div className="mt-5 space-y-2">
                         {previewSlides[0].lines.map((line: string, index: number) => (
-                          <p key={`${line}-${index}`} className="text-lg font-semibold leading-8 text-white">{line}</p>
+                          <p key={`${line}-${index}`} className="break-words text-base font-semibold leading-7 text-white sm:text-lg sm:leading-8">{line}</p>
                         ))}
                       </div>
                     </>
@@ -440,7 +440,7 @@ export default function SongsPage() {
                 <p className="mt-2 text-xs leading-5 text-slate-500">
                   Lyrics are grouped into attractive four-line slides. The Producer Console can advance each slide live.
                 </p>
-                <div className="mt-3 space-y-2">
+                <div className="mt-3 space-y-2 xl:max-h-[220px] xl:overflow-y-auto xl:pr-1">
                   {previewSlides.slice(0, 5).map((slide, index) => (
                     <div key={slide.id} className="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-2">
                       <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white text-[10px] font-semibold text-slate-500">{index + 1}</span>
