@@ -12,27 +12,59 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Live transcription is not available." }, { status: 503 });
   }
 
-  const response = await fetch("https://api.deepgram.com/v1/auth/grant", {
-    method: "POST",
-    headers: {
-      Authorization: `Token ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: "{}",
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) {
-    await response.text();
+  let response: Response;
+  try {
+    response = await fetch("https://api.deepgram.com/v1/auth/grant", {
+      method: "POST",
+      headers: {
+        Authorization: `Token ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (error) {
+    console.error("Deepgram temporary-token request failed.", error);
     return NextResponse.json(
       { error: "Live transcription is temporarily unavailable. Please try again." },
-      { status: 502 },
+      { status: 502, headers: { "Cache-Control": "no-store" } },
     );
   }
-  const result = await response.json() as { access_token?: string; expires_in?: number };
-  if (!result.access_token || typeof result.expires_in !== "number") {
-    return NextResponse.json({ error: "Live transcription is temporarily unavailable." }, { status: 502 });
+  if (!response.ok) {
+    console.error("Deepgram temporary-token request was rejected.", {
+      status: response.status,
+      requestId: response.headers.get("dg-request-id"),
+    });
+    return NextResponse.json(
+      { error: "Live transcription is temporarily unavailable. Please try again." },
+      { status: 502, headers: { "Cache-Control": "no-store" } },
+    );
   }
-  return NextResponse.json({ accessToken: result.access_token, expiresIn: result.expires_in }, {
+  let result: { access_token?: unknown; expires_in?: unknown };
+  try {
+    result = await response.json() as typeof result;
+  } catch (error) {
+    console.error("Deepgram returned an unreadable temporary token response.", error);
+    return NextResponse.json(
+      { error: "Live transcription is temporarily unavailable." },
+      { status: 502, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  if (
+    typeof result.access_token !== "string" ||
+    !result.access_token ||
+    (result.expires_in !== undefined && typeof result.expires_in !== "number")
+  ) {
+    console.error("Deepgram returned an invalid temporary token response.");
+    return NextResponse.json(
+      { error: "Live transcription is temporarily unavailable." },
+      { status: 502, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  return NextResponse.json({
+    accessToken: result.access_token,
+    expiresIn: typeof result.expires_in === "number" ? result.expires_in : 30,
+  }, {
     headers: { "Cache-Control": "no-store" },
   });
 }

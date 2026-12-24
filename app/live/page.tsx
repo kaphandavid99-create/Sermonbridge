@@ -150,10 +150,24 @@ function inferTranscriptLanguage(text: string): "en" | "fr" {
   return /[àâäéèêëîïôöùûüÿçœ]/i.test(text) ? "fr" : "en";
 }
 
-function webmAudioMimeType() {
+function mediaRecorderMimeType(types: string[]) {
   if (typeof MediaRecorder === "undefined") return null;
-  return ["audio/webm;codecs=opus", "audio/webm"]
+  return types
     .find((type) => MediaRecorder.isTypeSupported(type)) ?? null;
+}
+
+function webmAudioMimeType() {
+  return mediaRecorderMimeType(["audio/webm;codecs=opus", "audio/webm"]);
+}
+
+function deepgramAudioMimeType() {
+  return mediaRecorderMimeType([
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/ogg;codecs=opus",
+    "audio/mp4;codecs=mp4a.40.2",
+    "audio/mp4",
+  ]);
 }
 
 export default function LivePage() {
@@ -629,10 +643,10 @@ export default function LivePage() {
       deepgramSocketRef.current = socket;
       shouldListenRef.current = true;
       socket.onopen = () => {
-        const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"]
-          .find((type) => MediaRecorder.isTypeSupported(type));
+        const mimeType = deepgramAudioMimeType();
         if (!mimeType) {
           setStatus("This device cannot provide a supported audio format.");
+          shouldListenRef.current = false;
           socket.close();
           return;
         }
