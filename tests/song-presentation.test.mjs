@@ -74,6 +74,21 @@ test("detects the next song slide with tolerant speech matching", () => {
   ), false);
 });
 
+test("does not auto-advance from short or incidental phrases", () => {
+  assert.equal(hasHeardSongSlide("the preacher says praise the Lord", ["Praise the Lord"]), false);
+  assert.equal(hasHeardSongSlide(
+    "the sermon says the Lord is good",
+    ["The Lord is good all the time"],
+  ), false);
+});
+
+test("recognizes a distinctive longer lyric phrase", () => {
+  assert.equal(hasHeardSongSlide(
+    "we sing amazing grace how sweet the sound",
+    ["Amazing grace how sweet the sound", "That saved a wretch like me"],
+  ), true);
+});
+
 test("finds a later song section when the choir skips a slide", () => {
   const slides = [
     { lines: ["Amazing grace", "How sweet"] },
