@@ -5,6 +5,7 @@ import {
   PRODUCER_CANDIDATE_EVENT,
   readProducerManualMode,
 } from "@/lib/producer-protocol.mjs";
+import { removeTranscriptPrefix } from "@/lib/transcript-overlap.mjs";
 import { SONG_SPEECH_COMMAND } from "@/lib/song-presentation.mjs";
 import {
   Languages, MonitorUp, Pause, Play, RotateCcw, Square, Volume2,
@@ -693,14 +694,16 @@ export default function LivePage() {
           }
           if (message.type !== "Results") return;
           const alternative = message.channel?.alternatives?.[0];
-          const transcript = alternative?.transcript?.trim() ?? "";
+          let transcript = alternative?.transcript?.trim() ?? "";
           if (!transcript) return;
           if (message.is_final) {
             setPartial("");
             const fallbackText = lastFallbackTextRef.current;
-            if (fallbackText && transcript.toLowerCase() === fallbackText.toLowerCase()) {
+            if (fallbackText) {
               lastFallbackTextRef.current = "";
-              return;
+              const remainingTranscript = removeTranscriptPrefix(fallbackText, transcript);
+              if (remainingTranscript === "") return;
+              if (remainingTranscript !== null) transcript = remainingTranscript;
             }
             const language = alternative?.detected_language
               ?? alternative?.language
