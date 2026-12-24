@@ -5,7 +5,11 @@ import {
   PRODUCER_CANDIDATE_EVENT,
   readProducerManualMode,
 } from "@/lib/producer-protocol.mjs";
-import { removeTranscriptPrefix } from "@/lib/transcript-overlap.mjs";
+import {
+  mergeTranscriptChunks,
+  normalizeTranscriptForDuplicate,
+  removeTranscriptOverlap,
+} from "@/lib/transcript-overlap.mjs";
 import { SONG_SPEECH_COMMAND } from "@/lib/song-presentation.mjs";
 import {
   Languages, MonitorUp, Pause, Play, RotateCcw, Square, Volume2,
@@ -208,6 +212,7 @@ export default function LivePage() {
   const pendingSegmentWritesRef = useRef<Promise<void>>(Promise.resolve());
   const pendingSegmentSavesRef = useRef<Promise<void>>(Promise.resolve());
   const pendingTranslationsRef = useRef<Promise<void>>(Promise.resolve());
+  const recentTranscriptsRef = useRef<Array<{ sessionId: string; text: string }>>([]);
   const segmentContextRef = useRef<Array<{ language: "en" | "fr"; text: string }>>([]);
   const pendingFinalTranscriptRef = useRef<{ text: string; language?: string; timer: number } | null>(null);
   const interimFallbackRef = useRef<{ text: string; language?: string; timer: number } | null>(null);
@@ -521,6 +526,7 @@ export default function LivePage() {
         sessionIdRef.current = created.id;
         projectorSessionRef.current = created.id;
         sequenceRef.current = 0;
+        recentTranscriptsRef.current = [];
         projectedTranslationSequenceRef.current = 0;
         setSegments([]);
         setScriptureCandidates([]);
@@ -701,7 +707,7 @@ export default function LivePage() {
             const fallbackText = lastFallbackTextRef.current;
             if (fallbackText) {
               lastFallbackTextRef.current = "";
-              const remainingTranscript = removeTranscriptPrefix(fallbackText, transcript);
+              const remainingTranscript = removeTranscriptOverlap(fallbackText, transcript);
               if (remainingTranscript === "") return;
               if (remainingTranscript !== null) transcript = remainingTranscript;
             }
@@ -714,7 +720,7 @@ export default function LivePage() {
             }
             if (pendingFinalTranscriptRef.current) {
               window.clearTimeout(pendingFinalTranscriptRef.current.timer);
-              const combined = `${pendingFinalTranscriptRef.current.text} ${transcript}`.trim();
+              const combined = mergeTranscriptChunks(pendingFinalTranscriptRef.current.text, transcript);
               pendingFinalTranscriptRef.current = {
                 text: combined,
                 language: language ?? pendingFinalTranscriptRef.current.language,
@@ -799,6 +805,15 @@ export default function LivePage() {
       setStatus("No active sermon session; transcript was not saved");
       return;
     }
+    const dedupeText = normalizeTranscriptForDuplicate(normalizedText);
+    if (dedupeText && recentTranscriptsRef.current.some((item) =>
+      item.sessionId === activeSessionId && item.text === dedupeText,
+    )) return;
+    const recentTranscript = { sessionId: activeSessionId, text: dedupeText };
+    recentTranscriptsRef.current = [...recentTranscriptsRef.current, recentTranscript].slice(-20);
+    window.setTimeout(() => {
+      recentTranscriptsRef.current = recentTranscriptsRef.current.filter((item) => item !== recentTranscript);
+    }, 3_000);
     const languageCode = detectedLanguage?.split("-")[0].toLowerCase();
     const language = languageCode === "fr"
       ? "fr"
@@ -1235,6 +1250,7 @@ export default function LivePage() {
   function clearTranscript() {
     setSegments([]);
     lastFallbackTextRef.current = "";
+    recentTranscriptsRef.current = [];
     segmentContextRef.current = [];
     if (pendingFinalTranscriptRef.current) {
       window.clearTimeout(pendingFinalTranscriptRef.current.timer);
