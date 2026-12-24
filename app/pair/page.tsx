@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, LoaderCircle, Phone, QrCode, X } from "lucide-react";
 
 const DEVICE_KEY = "sermonbridge-remote-device";
+const HOSTED_REMOTE_ENABLED = process.env.NEXT_PUBLIC_REMOTE_PROVIDER === "ably";
 
 export default function PairPage() {
   const [status, setStatus] = useState("Preparing your connection...");
@@ -11,21 +12,35 @@ export default function PairPage() {
   const startedRef = useRef(false);
 
   useEffect(() => {
-    if (startedRef.current) return;
-    startedRef.current = true;
+    if (HOSTED_REMOTE_ENABLED && startedRef.current) return;
+
+    let active = true;
+    let timer: number | null = null;
+    const cleanup = () => {
+      active = false;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+
+    if (!HOSTED_REMOTE_ENABLED) {
+      timer = window.setTimeout(() => {
+        setStatus("Open the online Sermon Bridge site to connect your phone.");
+        setError("Phone pairing is available only on the online Sermon Bridge site.");
+      }, 0);
+      return cleanup;
+    }
 
     const params = new URLSearchParams(window.location.search);
     const sessionId = params.get("remoteSession");
     const token = params.get("remoteToken");
     if (!sessionId || !token) {
-      setError("This is not a valid Sermon Bridge connection link.");
-      setStatus("Connection not ready");
-      return;
+      timer = window.setTimeout(() => {
+        setError("This is not a valid Sermon Bridge connection link.");
+        setStatus("Connection not ready");
+      }, 0);
+      return cleanup;
     }
 
-    let active = true;
-    let timer: number | null = null;
-
+    startedRef.current = true;
     const pair = async () => {
       try {
         setStatus("Connecting this phone...");
@@ -99,10 +114,7 @@ export default function PairPage() {
     };
     void pair();
 
-    return () => {
-      active = false;
-      if (timer !== null) window.clearTimeout(timer);
-    };
+    return cleanup;
   }, []);
 
   return (

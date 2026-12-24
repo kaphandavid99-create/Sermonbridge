@@ -101,21 +101,7 @@ The projector route has no dashboard controls, so the audience display never sho
 
 ## QR phone remote control
 
-For local use, run the app with `npm run dev` or `npm run start`. The custom server provides the Next.js pages and Socket.IO relay on the same origin and port.
-
-On a desktop or laptop:
-
-1. Open Sermon Bridge and click **Connect Phone** in the header.
-2. Scan the displayed QR code with a phone on the same network, or open the included pairing link.
-3. Approve the detected phone in the QR modal.
-4. Use the phone controls to remain in the existing Sermon Bridge interface and send projection commands.
-
-For local use, the pairing token is random, expires after ten minutes, and is consumed after the first pairing request. PC and phone credentials are held only in browser storage and are used for temporary Socket.IO authorization. Pairing sessions expire in memory and are not written to SQLite. WebRTC microphone transport is available with a STUN server and optionally with TURN credentials:
-
-- `NEXT_PUBLIC_STUN_URL`
-- `NEXT_PUBLIC_TURN_URL`
-- `NEXT_PUBLIC_TURN_USERNAME`
-- `NEXT_PUBLIC_TURN_CREDENTIAL`
+Phone pairing is available only on the online deployment. Open the deployed Sermon Bridge URL on the PC, choose **Connect Phone**, scan its QR code with the phone, then approve the phone on the PC. Local development intentionally hides phone controls and does not reconnect saved local phone sessions.
 
 ### Vercel setup
 

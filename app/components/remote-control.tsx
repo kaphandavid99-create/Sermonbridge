@@ -521,7 +521,7 @@ export function RemoteControl() {
   }, [connectPcSocket]);
 
   useEffect(() => {
-    if (!desktop) return;
+    if (!USE_HOSTED_RELAY || !desktop) return;
     const timer = window.setTimeout(() => void reconnectPcSession(), 0);
     return () => window.clearTimeout(timer);
   }, [desktop, reconnectPcSession]);
@@ -763,17 +763,18 @@ export function RemoteControl() {
   }, [applyProjectorCommand, connectHostedPhone, stopPhoneMicrophone]);
 
   useEffect(() => {
+    if (!USE_HOSTED_RELAY) return;
     if (linkPairStartedRef.current) return;
     const params = new URLSearchParams(window.location.search);
     const sessionId = params.get("remoteSession");
     const token = params.get("remoteToken");
     if (!sessionId || !token) return;
     linkPairStartedRef.current = true;
-    void connectPhoneFromLink(sessionId, token);
+    queueMicrotask(() => void connectPhoneFromLink(sessionId, token));
   }, [connectPhoneFromLink]);
 
   useEffect(() => {
-    if (desktop) return;
+    if (!USE_HOSTED_RELAY || desktop) return;
     const raw = localStorage.getItem(DEVICE_KEY);
     if (!raw) return;
     try {
@@ -997,6 +998,8 @@ export function RemoteControl() {
     phoneCredentialsRef.current = null;
     localStorage.removeItem(DEVICE_KEY);
   }, [stopPhoneMicrophone]);
+
+  if (!USE_HOSTED_RELAY) return null;
 
   return (
     <>
