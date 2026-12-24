@@ -441,7 +441,12 @@ export function RemoteControl() {
     try {
       const raw = localStorage.getItem(PC_CREDENTIALS_KEY);
       if (raw) {
-        const credentials = JSON.parse(raw) as { sessionId?: string; pcSecret?: string };
+        let credentials: { sessionId?: string; pcSecret?: string };
+        try {
+          credentials = JSON.parse(raw) as { sessionId?: string; pcSecret?: string };
+        } catch {
+          credentials = {};
+        }
         if (credentials.sessionId && credentials.pcSecret) {
           try {
             pcCredentialsRef.current = {
@@ -460,10 +465,9 @@ export function RemoteControl() {
             setQrDataUrl(await QRCode.toDataURL(link, { width: 320, margin: 2 }));
             await connectPcSocket(credentials.sessionId, credentials.pcSecret);
             return;
-          } catch (caught) {
+          } catch {
             localStorage.removeItem(PC_CREDENTIALS_KEY);
             pcCredentialsRef.current = null;
-            setError("This connection session has expired. Please pair again.");
           }
         }
       }
