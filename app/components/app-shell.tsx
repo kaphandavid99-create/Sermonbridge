@@ -27,7 +27,6 @@ import { RemoteControl } from "./remote-control";
 const navItems = [
   { href: "/", label: "Overview", icon: CircleGauge },
   { href: "/live", label: "Live Sermon", icon: Mic2 },
-  { href: "/producer", label: "Producer Console", icon: SlidersHorizontal },
   { href: "/bible", label: "Bible Library", icon: BookOpen },
   { href: "/songs", label: "Songs", icon: Music2 },
   { href: "/projector", label: "Projector", icon: MonitorUp },

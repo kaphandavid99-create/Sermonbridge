@@ -8,8 +8,6 @@ import { getR2Storage, isR2Configured, isR2ObjectNotFound } from "@/lib/r2-stora
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const maximumRecordingBytes = 250 * 1024 * 1024;
 
-class RecordingTooLargeError extends Error {}
-
 function getSessionId(request: NextRequest) {
   const id = request.nextUrl.searchParams.get("id");
   return id && uuidPattern.test(id) ? id : null;
@@ -32,89 +30,60 @@ function recordingKey(sessionId: string) {
   return `sermons/${sessionId}/recording.webm`;
 }
 
-async function readRecordingBody(request: Request) {
-  const reader = request.body?.getReader();
-  if (!reader) throw new Error("The audio recording body is empty.");
-
-  const chunks: Uint8Array[] = [];
-  let totalBytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      totalBytes += value.byteLength;
-      if (totalBytes > maximumRecordingBytes) {
-        await reader.cancel();
-        throw new RecordingTooLargeError();
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  if (totalBytes === 0) throw new Error("The audio recording body is empty.");
-  const body = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
-}
-
 export async function POST(request: NextRequest) {
   const sessionId = getSessionId(request);
-  const contentType = request.headers.get("content-type");
-  if (
-    !sessionId ||
-    (contentType !== "audio/webm" && contentType !== "audio/webm;codecs=opus")
-  ) {
-    return NextResponse.json({ error: "A valid session id and WebM audio content type are required." }, { status: 400 });
+  if (!sessionId) {
+    return NextResponse.json({ error: "A valid session id is required." }, { status: 400 });
   }
-  if (!await sessionExists(sessionId)) {
-    return NextResponse.json({ error: "Sermon session was not found." }, { status: 404 });
+
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Please check the information and try again." }, { status: 400 });
+  }
+  const contentType = body.contentType;
+  const byteSize = body.byteSize;
+  if (
+    (contentType !== "audio/webm" && contentType !== "audio/webm;codecs=opus") ||
+    typeof byteSize !== "number" ||
+    !Number.isSafeInteger(byteSize) ||
+    byteSize < 1
+  ) {
+    return NextResponse.json({ error: "Valid WebM audio metadata is required." }, { status: 400 });
   }
   if (!isR2Configured()) {
     return NextResponse.json({ error: "Audio recording storage is not available." }, { status: 503 });
   }
-
-  const contentLength = request.headers.get("content-length");
-  if (contentLength && Number(contentLength) > maximumRecordingBytes) {
+  if (byteSize > maximumRecordingBytes) {
     return NextResponse.json({ error: "The recording exceeds the 250 MB upload limit." }, { status: 413 });
   }
-
-  let body: Uint8Array;
-  try {
-    body = await readRecordingBody(request);
-  } catch (error) {
-    if (error instanceof RecordingTooLargeError) {
-      return NextResponse.json({ error: "The recording exceeds the 250 MB upload limit." }, { status: 413 });
-    }
-    return NextResponse.json({ error: "The audio recording could not be read. Please try again." }, { status: 400 });
+  if (!await sessionExists(sessionId)) {
+    return NextResponse.json({ error: "Sermon session was not found." }, { status: 404 });
   }
 
   try {
-    const { client, bucket } = getR2Storage();
-    await client.send(new PutObjectCommand({
-      Bucket: bucket,
-      Key: recordingKey(sessionId),
-      Body: body,
-      ContentLength: body.byteLength,
-      ContentType: contentType,
-    }));
-    return NextResponse.json({ saved: true });
+    const { uploadSigner, bucket } = getR2Storage();
+    const uploadUrl = await getSignedUrl(
+      uploadSigner,
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: recordingKey(sessionId),
+        ContentLength: byteSize,
+        ContentType: contentType,
+      }),
+      { expiresIn: 900, signableHeaders: new Set(["content-type"]) },
+    );
+    return NextResponse.json({ uploadUrl, expiresIn: 900 }, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (error) {
-    console.error("Could not upload a sermon recording to R2.", error);
+    console.error("Could not create a signed R2 sermon recording upload URL.", error);
     if (error instanceof S3ServiceException &&
       (error.name === "AccessDenied" || error.$metadata.httpStatusCode === 403)) {
-      return NextResponse.json({
-        error: "We couldn't save the audio recording. Please check the storage settings.",
-      }, { status: 403 });
+      return NextResponse.json({ error: "We couldn't prepare the audio recording upload. Please check the storage settings." }, { status: 403 });
     }
-    return NextResponse.json({
-      error: "We couldn't save the audio recording. Please try again.",
-    }, { status: 502 });
+    return NextResponse.json({ error: "We couldn't prepare the audio recording upload. Please try again." }, { status: 502 });
   }
 }
 

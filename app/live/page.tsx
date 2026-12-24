@@ -2,10 +2,6 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-  PRODUCER_CANDIDATE_EVENT,
-  readProducerManualMode,
-} from "@/lib/producer-protocol.mjs";
-import {
   mergeTranscriptChunks,
   normalizeTranscriptForDuplicate,
   removeTranscriptOverlap,
@@ -72,10 +68,6 @@ function getSavedTargetMode(): string {
   }
 
   return "opposite";
-}
-
-function getSavedProducerManual(): boolean {
-  return readProducerManualMode(typeof localStorage === "undefined" ? null : localStorage);
 }
 
 type Segment = {
@@ -361,17 +353,41 @@ export default function LivePage() {
       try {
         response = await fetch(`/api/sessions/recording?id=${encodeURIComponent(pending.sessionId)}`, {
           method: "POST",
-          headers: { "Content-Type": pending.contentType },
-          body: pending.blob,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contentType: pending.contentType, byteSize: pending.blob.size }),
         });
       } catch {
         throw new Error("Unable to connect. Make sure Sermon Bridge is online and try again.");
       }
-      const result = await response.json() as { saved?: unknown; error?: unknown };
-      if (!response.ok) {
-        throw new Error("We couldn't save the audio recording. Please try again.");
+      const result = await response.json() as { uploadUrl?: unknown };
+      if (!response.ok || typeof result.uploadUrl !== "string") {
+        throw new Error("We couldn't prepare the audio recording upload. Please try again.");
       }
-      if (result.saved !== true) {
+
+      let uploadResponse: Response;
+      try {
+        uploadResponse = await fetch(result.uploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": pending.contentType },
+          body: pending.blob,
+        });
+      } catch {
+        throw new Error("We couldn't upload the audio recording. Please check your connection and try again.");
+      }
+      if (!uploadResponse.ok) {
+        await uploadResponse.text();
+        throw new Error("We couldn't upload the audio recording. Please try again.");
+      }
+
+      let verificationResponse: Response;
+      try {
+        verificationResponse = await fetch(`/api/sessions/recording?id=${encodeURIComponent(pending.sessionId)}`, {
+          method: "HEAD",
+        });
+      } catch {
+        throw new Error("We couldn't verify the audio recording. Please try again.");
+      }
+      if (verificationResponse.status !== 204) {
         throw new Error("We couldn't confirm that the audio recording was saved. Please try again.");
       }
 
@@ -379,7 +395,7 @@ export default function LivePage() {
       setHasPendingAudioRecording(false);
       setAudioUploadMessage("Audio recording saved. You can download it from History.");
       return true;
-    } catch (error) {
+    } catch {
       setAudioUploadMessage("We couldn't save the audio recording. Please try again.");
       return false;
     } finally {
@@ -1056,19 +1072,11 @@ export default function LivePage() {
           lookupVersion: bibleVersion,
         };
         setScriptureCandidates([matchWithVersion]);
-        const candidateChannel = new BroadcastChannel("sermonbridge-projector");
-        candidateChannel.postMessage({
-          type: PRODUCER_CANDIDATE_EVENT,
-          payload: matchWithVersion,
-        });
-        candidateChannel.close();
-        if (getSavedProducerManual()) {
-          setStatus(`Scripture detected for producer review: ${reference} · ${projectableMatch.translation}`);
-        } else if (localStorage.getItem("setting-auto-project") !== "false") {
+        if (localStorage.getItem("setting-auto-project") !== "false") {
           projectScripture(matchWithVersion);
           setStatus(`Scripture detected: ${reference} · ${matchWithVersion.translation}`);
         } else {
-          setStatus(`Scripture detected for review: ${reference} · ${projectableMatch.translation}`);
+          setStatus(`Scripture detected for review: ${reference} · ${matchWithVersion.translation}`);
         }
       } else if (data.references?.length) {
         setStatus(`Reference detected, but no passage was found in ${bibleVersion}`);

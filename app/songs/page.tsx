@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import {
   BookOpenText,
+  ChevronLeft,
   ChevronRight,
   ListMusic,
   MonitorUp,
@@ -23,6 +24,8 @@ import {
   readStoredSongs,
   SELECTED_SONG_STORAGE_KEY,
   SONG_COMMAND,
+  SONG_AUTO_ADVANCE_STORAGE_KEY,
+  SONG_SLIDE_COMMAND,
   SONG_STORAGE_KEY,
   writeStoredSongs,
 } from "@/lib/song-presentation.mjs";
@@ -76,6 +79,8 @@ function toDraft(song: Song): SectionDraft[] {
 export default function SongsPage() {
   const [songs, setSongs] = useState<Song[]>([]);
   const [selectedId, setSelectedId] = useState("");
+  const [songSlideIndex, setSongSlideIndex] = useState(0);
+  const [songAutoAdvance, setSongAutoAdvance] = useState(true);
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
   const [songKey, setSongKey] = useState("");
@@ -87,6 +92,7 @@ export default function SongsPage() {
     const timer = window.setTimeout(() => {
       try {
         setSongs(readStoredSongs(localStorage) as Song[]);
+        setSongAutoAdvance(localStorage.getItem(SONG_AUTO_ADVANCE_STORAGE_KEY) !== "false");
       } catch (loadError) {
         console.error("Could not load the song library.", loadError);
         setError("The saved song library could not be read.");
@@ -102,10 +108,17 @@ export default function SongsPage() {
         setError("The saved song library could not be read.");
       }
     };
+    const syncAutoAdvance = (event: StorageEvent) => {
+      if (event.key === SONG_AUTO_ADVANCE_STORAGE_KEY) {
+        setSongAutoAdvance(event.newValue !== "false");
+      }
+    };
     window.addEventListener("storage", syncSongs);
+    window.addEventListener("storage", syncAutoAdvance);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("storage", syncSongs);
+      window.removeEventListener("storage", syncAutoAdvance);
     };
   }, []);
 
@@ -134,9 +147,12 @@ export default function SongsPage() {
     () => previewSong ? buildSongSlides(previewSong) : [],
     [previewSong],
   );
+  const visibleSlideIndex = Math.min(songSlideIndex, Math.max(previewSlides.length - 1, 0));
+  const visibleSlide = previewSlides[visibleSlideIndex];
 
   function resetEditor() {
     setSelectedId("");
+    setSongSlideIndex(0);
     setTitle("");
     setAuthor("");
     setSongKey("");
@@ -147,6 +163,7 @@ export default function SongsPage() {
 
   function editSong(song: Song) {
     setSelectedId(song.id);
+    setSongSlideIndex(0);
     setTitle(song.title);
     setAuthor(song.author);
     setSongKey(song.key);
@@ -171,7 +188,7 @@ export default function SongsPage() {
       : current.filter((section) => section.id !== id));
   }
 
-  function saveSong() {
+  function saveSong(): Song | null {
     setError("");
     setNotice("");
     const nextSections = sections
@@ -185,11 +202,11 @@ export default function SongsPage() {
 
     if (!title.trim()) {
       setError("Add a song title before saving.");
-      return;
+      return null;
     }
     if (nextSections.length === 0) {
       setError("Add lyrics to at least one section.");
-      return;
+      return null;
     }
 
     const now = Date.now();
@@ -208,11 +225,19 @@ export default function SongsPage() {
       writeStoredSongs(localStorage, nextSongs);
       setSongs(nextSongs);
       setSelectedId(song.id);
+      setSongSlideIndex(0);
       setNotice(`${song.title} saved.`);
+      return song;
     } catch (saveError) {
       console.error("Could not save the song.", saveError);
       setError("The song could not be saved in this browser.");
+      return null;
     }
+  }
+
+  function saveAndProjectSong() {
+    const song = saveSong();
+    if (song) projectSong(song);
   }
 
   function deleteSong(song: Song) {
@@ -233,6 +258,7 @@ export default function SongsPage() {
     try {
       localStorage.setItem(CURRENT_SONG_STORAGE_KEY, JSON.stringify(song));
       localStorage.setItem(SELECTED_SONG_STORAGE_KEY, song.id);
+      setSongSlideIndex(0);
       const channel = new BroadcastChannel("sermonbridge-projector");
       channel.postMessage({
         type: SONG_COMMAND,
@@ -243,6 +269,36 @@ export default function SongsPage() {
     } catch (projectError) {
       console.error("Could not project the song.", projectError);
       setError("The song could not be sent to the projector.");
+    }
+  }
+
+  function toggleSongAutoAdvance() {
+    const next = !songAutoAdvance;
+    try {
+      localStorage.setItem(SONG_AUTO_ADVANCE_STORAGE_KEY, String(next));
+      setSongAutoAdvance(next);
+    } catch (error) {
+      console.error("Could not save the song auto-advance setting.", error);
+      setError("The song auto-advance setting could not be saved.");
+    }
+  }
+
+  function sendSongSlide(index: number) {
+    if (!selectedId || !previewSong || index < 0 || index >= previewSlides.length) return;
+    try {
+      localStorage.setItem(CURRENT_SONG_STORAGE_KEY, JSON.stringify(previewSong));
+      localStorage.setItem(SELECTED_SONG_STORAGE_KEY, previewSong.id);
+      const channel = new BroadcastChannel("sermonbridge-projector");
+      channel.postMessage({
+        type: SONG_SLIDE_COMMAND,
+        payload: { song: previewSong, slideIndex: index },
+      });
+      channel.close();
+      setSongSlideIndex(index);
+      setNotice(`${previewSong.title} · Slide ${index + 1} of ${previewSlides.length} sent to the projector.`);
+    } catch (projectError) {
+      console.error("Could not change the projected song slide.", projectError);
+      setError("The song slide could not be sent to the projector.");
     }
   }
 
@@ -380,9 +436,14 @@ export default function SongsPage() {
                 ))}
               </div>
 
-              <button type="button" onClick={saveSong} className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#01897d] text-xs font-semibold text-white transition hover:brightness-110">
-                <Save className="h-4 w-4" /> Save song
-              </button>
+              <div className="mt-6 grid gap-2 sm:grid-cols-2">
+                <button type="button" onClick={saveSong} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 text-xs font-semibold transition hover:bg-slate-50">
+                  <Save className="h-4 w-4" /> Save song
+                </button>
+                <button type="button" onClick={saveAndProjectSong} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#01897d] text-xs font-semibold text-white transition hover:brightness-110">
+                  <MonitorUp className="h-4 w-4" /> Save &amp; project
+                </button>
+              </div>
             </section>
           </ScrollReveal>
 
@@ -397,11 +458,11 @@ export default function SongsPage() {
                   </div>
                 </div>
                 <div className="min-h-[270px] bg-[#01897d] px-4 py-8 text-center sm:px-5">
-                  {previewSlides.length > 0 ? (
+                  {visibleSlide ? (
                     <>
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.26em] text-[#d6bd86]">{previewSlides[0].sectionLabel}</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.26em] text-[#d6bd86]">{visibleSlide.sectionLabel}</p>
                       <div className="mt-5 space-y-2">
-                        {previewSlides[0].lines.map((line: string, index: number) => (
+                        {visibleSlide.lines.map((line: string, index: number) => (
                           <p key={`${line}-${index}`} className="break-words text-base font-semibold leading-7 text-white sm:text-lg sm:leading-8">{line}</p>
                         ))}
                       </div>
@@ -409,6 +470,29 @@ export default function SongsPage() {
                   ) : (
                     <div className="flex min-h-[200px] items-center justify-center">
                       <p className="text-sm text-white/45">Add lyrics to see a live preview.</p>
+                    </div>
+                  )}
+                  {selectedId && previewSlides.length > 0 && (
+                    <div className="mt-6 flex items-center justify-center gap-5">
+                      <button
+                        type="button"
+                        onClick={() => sendSongSlide(visibleSlideIndex - 1)}
+                        disabled={visibleSlideIndex === 0}
+                        aria-label="Previous song slide"
+                        className="grid h-9 w-9 place-items-center rounded-lg border border-white/30 disabled:opacity-40"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <span className="text-xs text-white/70">Slide {visibleSlideIndex + 1} of {previewSlides.length}</span>
+                      <button
+                        type="button"
+                        onClick={() => sendSongSlide(visibleSlideIndex + 1)}
+                        disabled={visibleSlideIndex >= previewSlides.length - 1}
+                        aria-label="Next song slide"
+                        className="grid h-9 w-9 place-items-center rounded-lg border border-white/30 disabled:opacity-40"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
                     </div>
                   )}
                 </div>
@@ -419,11 +503,28 @@ export default function SongsPage() {
                   <div className="flex items-center gap-2 text-xs font-semibold">
                     <Sparkles className="h-4 w-4 text-[#9a7840]" /> Presentation actions
                   </div>
+                  <button
+                    type="button"
+                    onClick={toggleSongAutoAdvance}
+                    aria-pressed={songAutoAdvance}
+                    className={`mt-4 flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-semibold transition ${
+                      songAutoAdvance
+                        ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                        : "border-slate-200 bg-slate-50 text-slate-600"
+                    }`}
+                  >
+                    <span>
+                      <span className="block">Auto-advance from microphone</span>
+                      <span className="mt-1 block text-[10px] font-normal opacity-70">
+                        {songAutoAdvance ? "Listening for the next lyrics" : "Manual slide control"}
+                      </span>
+                    </span>
+                    <span className={`h-2.5 w-2.5 rounded-full ${songAutoAdvance ? "bg-emerald-500" : "bg-slate-400"}`} />
+                  </button>
                   <button type="button" onClick={() => {
-                    const song = songs.find((item) => item.id === selectedId);
-                    if (song) projectSong(song);
-                  }} className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#01897d] text-xs font-semibold text-white">
-                    <MonitorUp className="h-4 w-4" /> Send to projector
+                    if (previewSong) projectSong(previewSong);
+                  }} className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#01897d] text-xs font-semibold text-white">
+                    <MonitorUp className="h-4 w-4" /> Project current lyrics
                   </button>
                   <button type="button" onClick={() => {
                     const song = songs.find((item) => item.id === selectedId);
@@ -439,7 +540,7 @@ export default function SongsPage() {
                   <BookOpenText className="h-4 w-4 text-[#01897d]" /> Slide plan
                 </div>
                 <p className="mt-2 text-xs leading-5 text-slate-500">
-                  Lyrics are grouped into attractive four-line slides. The Producer Console can advance each slide live.
+                  Lyrics are grouped into attractive four-line slides. Use the controls above to preview and advance projected slides.
                 </p>
                 <div className="mt-3 space-y-2 xl:max-h-[220px] xl:overflow-y-auto xl:pr-1">
                   {previewSlides.slice(0, 5).map((slide, index) => (
