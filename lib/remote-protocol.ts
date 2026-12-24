@@ -1,4 +1,5 @@
 import { isProjectorThemeId, isProjectorTypography } from "@/lib/projector-themes";
+import { isRemoteSongCommand } from "@/lib/remote-song-command.mjs";
 
 export const REMOTE_EVENT_CHANNEL_PREFIX = "sermonbridge:remote:";
 
@@ -48,6 +49,11 @@ export function isRemoteCommand(value: unknown): value is RemoteCommand {
     case "clear-translations":
     case "clear-media":
       return payload === undefined || payload === null;
+    case "song":
+    case "song-slide":
+    case "song-speech":
+    case "clear-song":
+      return isRemoteSongCommand(value);
     case "translation":
       return typeof payload === "string" && payload.length <= 20_000;
     case "layout":

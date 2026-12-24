@@ -2,6 +2,7 @@ import http from "node:http";
 import next from "next";
 import { Server as SocketServer } from "socket.io";
 import { RemotePairingService } from "./lib/remote-pairing.mjs";
+import { isRemoteSongCommand } from "./lib/remote-song-command.mjs";
 
 const dev = process.env.NODE_ENV !== "production" && process.env.npm_lifecycle_event !== "start";
 const hostname = process.env.HOSTNAME || "0.0.0.0";
@@ -20,6 +21,10 @@ const allowedCommands = new Set([
   "layout",
   "media",
   "clear-media",
+  "song",
+  "song-slide",
+  "song-speech",
+  "clear-song",
   "theme",
   "typography",
   "fullscreen",
@@ -64,6 +69,11 @@ function validRemoteCommand(command) {
     case "clear-translations":
     case "fullscreen":
       return payload === undefined || typeof payload === "boolean";
+    case "song":
+    case "song-slide":
+    case "song-speech":
+    case "clear-song":
+      return isRemoteSongCommand(command);
     case "theme":
       return typeof payload === "string";
     case "typography":
