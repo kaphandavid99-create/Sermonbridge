@@ -119,14 +119,13 @@ For local use, the pairing token is random, expires after ten minutes, and is co
 
 ### Vercel setup
 
-Vercel does not run the persistent Socket.IO custom server. To pair a phone with a PC on a Vercel deployment, create an [Ably](https://ably.com/) app and an [Upstash Redis](https://upstash.com/) database, then add these environment variables to the Vercel project:
+Vercel does not run the persistent Socket.IO custom server. The app automatically selects hosted pairing when built by Vercel. Create an [Ably](https://ably.com/) app and an [Upstash Redis](https://upstash.com/) database, then add these environment variables to the Vercel project:
 
-- `NEXT_PUBLIC_REMOTE_PROVIDER=ably`
 - `ABLY_API_KEY` — a server-side Ably API key with publish and token-creation permissions
 - `UPSTASH_REDIS_REST_URL`
 - `UPSTASH_REDIS_REST_TOKEN`
 
-Set the variables for each Vercel environment you will use (Preview and Production, as appropriate), then redeploy so the `NEXT_PUBLIC_` setting is included in the client bundle. The app uses Redis for expiring pairing sessions, device credentials, state, and rate limits; Ably relays commands and WebRTC signaling. Do not expose the Ably or Upstash credentials through `NEXT_PUBLIC_` variables.
+Set the variables for each Vercel environment you will use (Preview and Production, as appropriate), then redeploy. For other hosted environments, set `NEXT_PUBLIC_REMOTE_PROVIDER=ably` explicitly. The app uses Redis for expiring pairing sessions, device credentials, state, and rate limits; Ably relays commands and WebRTC signaling. Do not expose the Ably or Upstash credentials through `NEXT_PUBLIC_` variables.
 
 Hosted pairing tokens are single-use and expire after five minutes; an unused session expires after ten minutes, while an active session expires after twelve hours. After the first phone is paired, use **Create a code for another phone** to issue another one-use QR code. Vercel deployments use HTTPS, which is required by mobile browsers for camera and microphone access.
 

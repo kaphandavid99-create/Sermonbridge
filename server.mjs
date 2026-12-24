@@ -114,11 +114,12 @@ async function readJson(req) {
 }
 
 await app.prepare();
+const useHostedRemote = Boolean(process.env.VERCEL) || process.env.NEXT_PUBLIC_REMOTE_PROVIDER === "ably";
 
 const httpServer = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
-    if (req.method === "POST" && url.pathname === "/api/remote/session") {
+    if (!useHostedRemote && req.method === "POST" && url.pathname === "/api/remote/session") {
       const created = pairing.createSession();
       return sendJson(res, 201, {
         sessionId: created.sessionId,
@@ -128,7 +129,7 @@ const httpServer = http.createServer(async (req, res) => {
         pairBaseUrl: getLanPairBaseUrl(req),
       });
     }
-    if (req.method === "GET" && url.pathname === "/api/remote/status") {
+    if (!useHostedRemote && req.method === "GET" && url.pathname === "/api/remote/status") {
       const sessionId = url.searchParams.get("sessionId");
       const session = pairing.getSession(sessionId);
       return sendJson(res, session ? 200 : 404, session ? {
@@ -138,7 +139,7 @@ const httpServer = http.createServer(async (req, res) => {
         pcSocketId: session.pcSocketId || null,
       } : { error: "Pairing session not found or expired." });
     }
-    if (req.method === "POST" && url.pathname === "/api/remote/pair") {
+    if (!useHostedRemote && req.method === "POST" && url.pathname === "/api/remote/pair") {
       const sourceIp = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown").split(",")[0].trim();
       if (isRateLimited(pairingRequests, sourceIp, 10, 60_000)) {
         return sendJson(res, 429, { error: "Too many pairing requests. Try again later." });
@@ -154,7 +155,7 @@ const httpServer = http.createServer(async (req, res) => {
         status: "awaiting_approval",
       });
     }
-    if (req.method === "POST" && url.pathname === "/api/remote/action") {
+    if (!useHostedRemote && req.method === "POST" && url.pathname === "/api/remote/action") {
       const body = await readJson(req);
       const authorization = String(req.headers.authorization || "");
       const pcSecret = authorization.replace(/^Bearer /, "");
