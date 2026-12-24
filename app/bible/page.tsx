@@ -204,7 +204,6 @@ export default function BiblePage() {
             sizes="(max-width: 1080px) 100vw, 1080px"
             className="object-cover object-center"
           />
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#10251e]/95 via-[#10251e]/80 to-[#10251e]/60" />
           <div className="relative z-20 flex items-center justify-between gap-5">
             <div className="max-w-[620px]">
               <div className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#c8b580]">THE SCRIPTURE LIBRARY</div>
