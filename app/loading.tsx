@@ -7,7 +7,7 @@ const navigationItems = Array.from({ length: 9 });
 
 function SidebarSkeleton() {
   return (
-    <aside aria-hidden="true" className="fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col bg-[#10251e] px-6 pt-6 lg:flex">
+    <aside aria-hidden="true" className="fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col bg-[#01897d] px-6 pt-6 lg:flex">
       <div className="flex h-[96px] items-center gap-3.5 border-b border-white/[0.08]">
         <div className="motion-safe:animate-pulse motion-reduce:animate-none h-11 w-11 rounded-[15px] bg-white/15" />
         <div className="flex-1">

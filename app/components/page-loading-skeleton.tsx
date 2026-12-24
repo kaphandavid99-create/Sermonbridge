@@ -40,7 +40,7 @@ function Panel({ children, className = "" }: { children: React.ReactNode; classN
 function OverviewSkeleton() {
   return (
     <>
-      <section className="rounded-[26px] bg-[#17352b] px-6 py-8 sm:px-9 sm:py-10">
+      <section className="rounded-[26px] bg-[#01897d] px-6 py-8 sm:px-9 sm:py-10">
         <DarkSkeletonBlock className="h-10 w-3/4 max-w-[440px]" />
         <DarkSkeletonBlock className="mt-4 h-4 w-4/5 max-w-[460px]" />
         <div className="mt-7 flex gap-3">
@@ -137,7 +137,7 @@ function LiveSkeleton() {
 function MediaSkeleton() {
   return (
     <>
-      <section className="rounded-[26px] bg-[#17352b] px-6 py-8 sm:px-9 sm:py-10">
+      <section className="rounded-[26px] bg-[#01897d] px-6 py-8 sm:px-9 sm:py-10">
         <DarkSkeletonBlock className="h-8 w-48" />
         <DarkSkeletonBlock className="mt-4 h-4 w-4/5 max-w-[520px]" />
       </section>
@@ -165,7 +165,7 @@ function MediaSkeleton() {
 function BibleSkeleton() {
   return (
     <>
-      <section className="rounded-[24px] bg-[#17352b] px-6 py-7 sm:px-9 sm:py-9">
+      <section className="rounded-[24px] bg-[#01897d] px-6 py-7 sm:px-9 sm:py-9">
         <DarkSkeletonBlock className="h-3 w-36" />
         <DarkSkeletonBlock className="mt-5 h-10 w-4/5 max-w-[440px]" />
         <DarkSkeletonBlock className="mt-4 h-4 w-4/5 max-w-[460px]" />
@@ -278,7 +278,7 @@ export function ProjectorLoadingSkeleton() {
       role="status"
       aria-label="Loading projector"
       aria-busy="true"
-      className="fixed inset-0 grid min-h-screen place-items-center overflow-hidden bg-[#101c17] p-5 sm:p-10"
+      className="fixed inset-0 grid min-h-screen place-items-center overflow-hidden bg-[#01897d] p-5 sm:p-10"
     >
       <div className="w-full max-w-[1100px]">
         <div className="mx-auto mb-7 max-w-[300px] space-y-3">

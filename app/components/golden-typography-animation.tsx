@@ -12,6 +12,8 @@ type LetterState = {
   phase: number;
 };
 
+const defaultLetterCharacters = ["A", "B", "C", "H", "I", "L", "M", "N", "R", "S", "T", "W", "α", "Ω"];
+
 function createLetterTexture(character: string) {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
@@ -34,7 +36,7 @@ function createLetterTexture(character: string) {
   return texture;
 }
 
-export function GoldenTypographyAnimation() {
+export function GoldenTypographyAnimation({ symbol }: { symbol?: string } = {}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -181,7 +183,7 @@ export function GoldenTypographyAnimation() {
 
     const letterStates: LetterState[] = [];
     const letterObjects: THREE.Sprite[] = [];
-    const letterCharacters = ["A", "B", "C", "H", "I", "L", "M", "N", "R", "S", "T", "W", "α", "Ω"];
+    const letterCharacters = symbol ? [symbol] : defaultLetterCharacters;
     const textures: THREE.CanvasTexture[] = [];
 
     for (let index = 0; index < letterCount; index++) {
@@ -459,7 +461,7 @@ export function GoldenTypographyAnimation() {
       textures.forEach((texture) => texture.dispose());
       renderer.dispose();
     };
-  }, []);
+  }, [symbol]);
 
   return (
     <div

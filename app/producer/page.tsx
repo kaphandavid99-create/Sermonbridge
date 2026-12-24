@@ -400,11 +400,11 @@ export default function ProducerPage() {
                     </button>
                     {selectedSong && (
                       <>
-                        <button type="button" onClick={projectSong} className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#17352b] text-xs font-semibold text-white">
+                        <button type="button" onClick={projectSong} className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#01897d] text-xs font-semibold text-white">
                           <MonitorUp className="h-4 w-4" /> Show song
                         </button>
                         {songSlides.length > 0 && (
-                          <div className="mt-4 rounded-xl bg-[#10251e] p-4 text-white">
+                          <div className="mt-4 rounded-xl bg-[#01897d] p-4 text-white">
                             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#d6bd86]">{songSlides[songSlideIndex]?.sectionLabel}</p>
                             <div className="mt-3 space-y-1">
                               {songSlides[songSlideIndex]?.lines.map((line: string, index: number) => (
@@ -433,7 +433,7 @@ export default function ProducerPage() {
                                   onClick={() => sendSongSlide(section.slideIndex)}
                                   className={`rounded-lg border px-3 py-2 text-[11px] font-semibold transition ${
                                     songSlides[songSlideIndex]?.sectionId === section.id
-                                      ? "border-[#17352b] bg-[#17352b] text-white"
+                                      ? "border-[#01897d] bg-[#01897d] text-white"
                                       : "border-slate-200 hover:bg-slate-50"
                                   }`}
                                 >
@@ -454,7 +454,7 @@ export default function ProducerPage() {
                                   onClick={() => sendSongSlide(index)}
                                   className={`min-w-0 w-full rounded-lg border px-3 py-2 text-left transition ${
                                     index === songSlideIndex
-                                      ? "border-[#17352b] bg-[#17352b] text-white"
+                                      ? "border-[#01897d] bg-[#01897d] text-white"
                                       : "border-slate-200 hover:bg-slate-50"
                                   }`}
                                 >
@@ -514,7 +514,7 @@ export default function ProducerPage() {
                           <p className="text-xs font-semibold">{candidate.reference.normalized}</p>
                           <p className="mt-1 text-[10px] text-slate-500">{candidate.translation}</p>
                         </div>
-                        <button type="button" onClick={() => projectCandidate(candidate)} className="flex h-8 items-center gap-1 rounded-lg bg-[#17352b] px-3 text-[10px] font-semibold text-white">
+                        <button type="button" onClick={() => projectCandidate(candidate)} className="flex h-8 items-center gap-1 rounded-lg bg-[#01897d] px-3 text-[10px] font-semibold text-white">
                           <Check className="h-3.5 w-3.5" /> Approve
                         </button>
                       </div>

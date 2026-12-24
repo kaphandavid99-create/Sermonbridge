@@ -228,7 +228,7 @@ export default function SettingsPage() {
                 onClick={() => setProjectorTheme(theme.id)}
                 className={`rounded-xl border p-2 text-left transition ${
                   projectorTheme === theme.id
-                    ? "border-[#17352b] ring-2 ring-[#17352b]/15"
+                    ? "border-[#01897d] ring-2 ring-[#01897d]/15"
                     : "border-slate-200 hover:border-slate-300"
                 }`}
               >
@@ -249,7 +249,7 @@ export default function SettingsPage() {
                     <span className="block text-xs font-semibold text-slate-800">{theme.name}</span>
                     <span className="mt-0.5 block text-[11px] text-slate-500">{theme.description}</span>
                   </div>
-                  {projectorTheme === theme.id && <span className="mt-0.5 text-[10px] font-semibold text-[#17352b]">Selected</span>}
+                  {projectorTheme === theme.id && <span className="mt-0.5 text-[10px] font-semibold text-[#01897d]">Selected</span>}
                 </div>
               </button>
             ))}
@@ -278,7 +278,7 @@ export default function SettingsPage() {
                     onClick={() => setProjectorFont(font.id)}
                     className={`min-h-[92px] rounded-lg border p-3 text-left transition ${
                       projectorFont === font.id
-                        ? "border-[#17352b] bg-[#f7faf8] ring-2 ring-[#17352b]/10"
+                        ? "border-[#01897d] bg-[#f7faf8] ring-2 ring-[#01897d]/10"
                         : "border-slate-200 bg-white hover:border-slate-400"
                     }`}
                     style={{ fontFamily: font.fontFamily ?? selectedTheme.fontFamily }}
@@ -294,7 +294,7 @@ export default function SettingsPage() {
               <div>
                 <div className="flex items-center justify-between">
                   <label htmlFor="projector-font-size" className="text-xs font-semibold text-slate-600">Projected font size</label>
-                  <output htmlFor="projector-font-size" className="text-sm font-semibold text-[#17352b]">{projectorFontSize}%</output>
+                  <output htmlFor="projector-font-size" className="text-sm font-semibold text-[#01897d]">{projectorFontSize}%</output>
                 </div>
                 <input
                   id="projector-font-size"
@@ -305,7 +305,7 @@ export default function SettingsPage() {
                   value={projectorFontSize}
                   onChange={(event) => setProjectorFontSize(Number(event.target.value))}
                   aria-describedby="projector-font-size-help"
-                  className="mt-4 w-full accent-[#17352b]"
+                  className="mt-4 w-full accent-[#01897d]"
                 />
                 <div className="flex justify-between text-[10px] text-slate-400">
                   <span>Smaller</span>
@@ -316,7 +316,7 @@ export default function SettingsPage() {
                 <div className="mt-5">
                   <div className="flex items-center justify-between">
                     <label htmlFor="projector-font-weight" className="text-xs font-semibold text-slate-600">Projected font weight</label>
-                    <output htmlFor="projector-font-weight" className="text-sm font-semibold text-[#17352b]">
+                    <output htmlFor="projector-font-weight" className="text-sm font-semibold text-[#01897d]">
                       {projectorFontWeight} · {PROJECTOR_FONT_WEIGHT_OPTIONS.find((option) => option.value === projectorFontWeight)?.label}
                     </output>
                   </div>
@@ -333,7 +333,7 @@ export default function SettingsPage() {
                     }}
                     aria-valuetext={`${projectorFontWeight} ${PROJECTOR_FONT_WEIGHT_OPTIONS.find((option) => option.value === projectorFontWeight)?.label}`}
                     aria-describedby="projector-font-weight-help"
-                    className="mt-4 w-full accent-[#17352b]"
+                    className="mt-4 w-full accent-[#01897d]"
                   />
                   <div className="flex justify-between text-[10px] text-slate-400">
                     <span>Light</span>
@@ -418,7 +418,7 @@ export default function SettingsPage() {
           <p className="mt-3 text-xs leading-5 text-slate-500">Sermon records are saved for later use and remain available when your internet connection is interrupted. Bible text stays on this device.</p>
         </section>
         </ScrollReveal>
-        <ScrollReveal className="flex justify-end"><button onClick={save} className="flex h-10 items-center gap-2 rounded-lg bg-[#17352b] px-5 text-xs font-semibold text-white transition hover:bg-[#244b3b]"><Save className="h-4 w-4" /> {saved ? "Saved" : "Save settings"}</button></ScrollReveal>
+        <ScrollReveal className="flex justify-end"><button onClick={save} className="flex h-10 items-center gap-2 rounded-lg bg-[#01897d] px-5 text-xs font-semibold text-white transition hover:brightness-110"><Save className="h-4 w-4" /> {saved ? "Saved" : "Save settings"}</button></ScrollReveal>
       </div>
     </AppShell>
   );

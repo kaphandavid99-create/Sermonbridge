@@ -1042,7 +1042,7 @@ export function RemoteControl() {
                 href="/live"
                 aria-label="Open Live Sermon on this phone"
                 title="Start a live sermon on this phone"
-                className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-[#17352b] hover:bg-[var(--app-surface-muted)]"
+                className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-[#01897d] hover:bg-[var(--app-surface-muted)]"
               >
                 <Play className="h-3.5 w-3.5" />
                 <span className="hidden min-[400px]:inline">Live</span>
@@ -1068,7 +1068,7 @@ export function RemoteControl() {
       )}
 
       {modalOpen && desktop && (
-        <div className="fixed inset-0 z-[100] grid place-items-center bg-[#10251e]/70 p-4" role="dialog" aria-modal="true" aria-label="Connect a phone">
+        <div className="fixed inset-0 z-[100] grid place-items-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Connect a phone">
           <div className="w-full max-w-[620px] rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-5 text-[var(--app-foreground)] shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -1130,7 +1130,7 @@ export function RemoteControl() {
       )}
 
       {scanOpen && !desktop && (
-        <div className="fixed inset-0 z-[100] grid place-items-center bg-[#10251e]/85 p-4" role="dialog" aria-modal="true" aria-label="Scan pairing QR code">
+        <div className="fixed inset-0 z-[100] grid place-items-center bg-black/85 p-4" role="dialog" aria-modal="true" aria-label="Scan pairing QR code">
           <div className="w-full max-w-[420px] rounded-2xl bg-white p-4 text-slate-900">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold">Scan to Connect</h2>
@@ -1163,7 +1163,7 @@ export function RemoteControl() {
                     setError("We couldn't read the connection link.");
                   }
                 }}
-                className="mt-2 h-10 w-full rounded-lg bg-[#17352b] text-xs font-semibold text-white disabled:opacity-50"
+                className="mt-2 h-10 w-full rounded-lg bg-[#01897d] text-xs font-semibold text-white disabled:opacity-50"
               >
                 Connect
               </button>

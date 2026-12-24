@@ -134,11 +134,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {mobileNavOpen && (
         <button
           aria-label="Close navigation menu"
-          className="fixed inset-0 z-40 bg-[#10251e]/55 backdrop-blur-[2px] lg:hidden"
+          className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[2px] lg:hidden"
           onClick={() => setMobileNavOpen(false)}
         />
       )}
-      <aside className={`app-sidebar fixed inset-y-0 left-0 z-50 flex w-[min(84vw,292px)] flex-col isolate overflow-x-hidden overflow-y-auto border-r border-white/[0.06] bg-[#10251e] text-slate-200 transition-transform duration-200 lg:w-[264px] lg:overflow-y-hidden lg:translate-x-0 ${
+      <aside className={`app-sidebar fixed inset-y-0 left-0 z-50 flex w-[min(84vw,292px)] flex-col isolate overflow-x-hidden overflow-y-auto border-r border-white/[0.06] bg-[#01897d] text-slate-200 transition-transform duration-200 lg:w-[264px] lg:overflow-y-hidden lg:translate-x-0 ${
         mobileNavOpen ? "translate-x-0" : "-translate-x-full"
       }`}>
         <Image
@@ -150,7 +150,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           sizes="(max-width: 292px) 84vw, 264px"
           className="z-0 object-cover object-center"
         />
-        <div aria-hidden="true" className="absolute inset-0 z-10 bg-gradient-to-b from-[#10251e]/75 via-[#10251e]/68 to-[#10251e]/82" />
+        <div aria-hidden="true" className="absolute inset-0 z-10 bg-gradient-to-b from-black/75 via-black/68 to-black/82" />
         <div className="relative z-20 flex min-h-full flex-col">
         <div className="flex h-[96px] shrink-0 items-center gap-3.5 border-b border-white/[0.08] px-6">
           <div className="relative grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-[15px] bg-[#ffffff] shadow-[0_6px_20px_rgba(0,0,0,0.16)]">
@@ -181,7 +181,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setMobileNavOpen(false)}
                 className={`group relative flex h-[46px] items-center gap-3.5 rounded-xl px-3.5 text-[14px] font-medium transition-colors ${
                   active
-                    ? "bg-[#294239] text-[#fffdf7] shadow-[inset_0_0_0_1px_rgba(226,211,172,0.08)] before:absolute before:inset-y-3 before:left-0 before:w-[2px] before:rounded-full before:bg-[#d6bd86]"
+                    ? "bg-[#01897d] text-[#fffdf7] shadow-[inset_0_0_0_1px_rgba(226,211,172,0.08)] before:absolute before:inset-y-3 before:left-0 before:w-[2px] before:rounded-full before:bg-[#d6bd86]"
                     : "text-[#aab7ad] hover:bg-white/[0.045] hover:text-[#fffdf7]"
                 }`}
               >

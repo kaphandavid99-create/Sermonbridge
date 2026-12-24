@@ -221,7 +221,7 @@ export function MediaLibrary() {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-5">
-      <section className="relative isolate flex flex-col gap-4 overflow-hidden rounded-2xl bg-[#10251e] p-5 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-7">
+      <section className="relative isolate flex flex-col gap-4 overflow-hidden rounded-2xl bg-[#01897d] p-5 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-7">
         <Image
           src="/sermon-worship-hero.jpg"
           alt=""
@@ -232,7 +232,7 @@ export function MediaLibrary() {
         />
         <div className="relative z-20">
           <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#f0d99e] [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]">Platform media</p>
-          <h2 className="mt-2 text-2xl font-semibold">Media Library</h2>
+          <h2 className="mt-2 text-2xl font-semibold [text-shadow:0_2px_5px_rgba(0,0,0,0.75)]">Media Library</h2>
           <p className="mt-1 text-sm text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]">Upload images and videos, then send them to the projector.</p>
         </div>
         <button type="button" onClick={clearProjection} className="relative z-20 min-h-10 rounded-lg border border-white/60 bg-black/25 px-4 text-xs font-semibold text-white transition hover:bg-black/40">
@@ -259,7 +259,7 @@ export function MediaLibrary() {
             type="button"
             disabled={!selectedFile || busy}
             onClick={() => void uploadMedia()}
-            className="min-h-10 rounded-lg bg-[#17352b] px-4 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+            className="min-h-10 rounded-lg bg-[#01897d] px-4 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
           >
             {busy ? "Working…" : "Upload"}
           </button>
@@ -302,7 +302,7 @@ export function MediaLibrary() {
                     {item.kind} · {formatBytes(item.byte_size)} · {new Date(item.created_at).toLocaleDateString()}
                   </p>
                   <div className="mt-3 flex gap-2">
-                    <button type="button" disabled={busy} onClick={() => projectMedia(item)} className="min-h-9 flex-1 rounded-lg bg-[#17352b] px-3 text-xs font-semibold text-white disabled:opacity-50">
+                    <button type="button" disabled={busy} onClick={() => projectMedia(item)} className="min-h-9 flex-1 rounded-lg bg-[#01897d] px-3 text-xs font-semibold text-white disabled:opacity-50">
                       Project
                     </button>
                     <button type="button" disabled={busy} onClick={() => void deleteMedia(item)} className="min-h-9 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700 disabled:opacity-50">

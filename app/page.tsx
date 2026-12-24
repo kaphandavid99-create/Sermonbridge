@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "./components/app-shell";
 import { HeroBackground } from "./components/hero-background";
+import { GoldenTypographyAnimation } from "./components/golden-typography-animation";
 import { ScrollReveal } from "./components/scroll-reveal";
 
 type DashboardSession = {
@@ -183,6 +184,7 @@ export default function Home() {
         <ScrollReveal>
         <section className="relative isolate overflow-hidden rounded-[26px] bg-[#f7f5ea] px-4 py-6 text-[#26392e] shadow-[0_22px_55px_rgba(27,45,36,0.12)] sm:px-9 sm:py-9 lg:px-12 lg:py-11">
           <HeroBackground />
+          <GoldenTypographyAnimation />
           <div className="relative z-30 grid items-center gap-9 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] lg:gap-12">
             <div className="max-w-[620px]">
               <h2 className="editorial-heading [text-shadow:0_2px_5px_rgba(0,0,0,0.75)] text-[clamp(2rem,7.8vw,3rem)] leading-[1.08] text-white sm:text-[48px] lg:text-[54px]">

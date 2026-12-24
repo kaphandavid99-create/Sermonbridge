@@ -123,7 +123,7 @@ export default function PairPage() {
   return (
     <main className="grid min-h-screen place-items-center bg-[#f4f2eb] px-4 py-8 text-[#1b2b24]">
       <section className="w-full max-w-[420px] rounded-3xl border border-[#e7e3d8] bg-[#fffefa] p-6 text-center shadow-xl">
-        <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[#17352b] text-white">
+        <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[#01897d] text-white">
           {error ? <X className="h-7 w-7" /> : status === "Connected" ? <Check className="h-7 w-7" /> : status.includes("approval") ? <Phone className="h-7 w-7" /> : <QrCode className="h-7 w-7" />}
         </div>
         <h1 className="mt-5 text-2xl font-semibold">{error ? "Connection unavailable" : "Sermon Bridge"}</h1>

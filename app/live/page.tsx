@@ -1423,7 +1423,7 @@ export default function LivePage() {
           <div className="rounded-xl border border-slate-200 bg-white p-5">
             <span className="text-xs font-semibold">Service controls</span>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <button onClick={startListening} aria-label="Start live sermon and translation" disabled={listening || audioUploadPending || hasPendingAudioRecording} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#17352b] text-xs font-semibold text-white transition hover:bg-[#244b3b] disabled:opacity-50"><Play className="h-3.5 w-3.5" /> Start</button>
+              <button onClick={startListening} aria-label="Start live sermon and translation" disabled={listening || audioUploadPending || hasPendingAudioRecording} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#01897d] text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"><Play className="h-3.5 w-3.5" /> Start</button>
               <button onClick={pauseListening} disabled={!listening} className="flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 text-xs font-semibold disabled:opacity-50"><Pause className="h-3.5 w-3.5" /> Pause</button>
               <button onClick={stopListening} disabled={audioUploadPending} className="flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 text-xs font-semibold disabled:opacity-50"><Square className="h-3.5 w-3.5" /> Stop</button>
               <button onClick={clearTranscript} className="flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 text-xs font-semibold"><RotateCcw className="h-3.5 w-3.5" /> Clear</button>

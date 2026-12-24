@@ -195,7 +195,7 @@ export default function BiblePage() {
     <AppShell>
       <div className="mx-auto w-full max-w-[1080px] min-w-0">
         <ScrollReveal>
-        <section className="relative isolate overflow-hidden rounded-[24px] bg-[#17352b] px-6 py-7 text-[#f7f5ea] sm:px-9 sm:py-9">
+        <section className="relative isolate overflow-hidden rounded-[24px] bg-[#01897d] px-6 py-7 text-[#f7f5ea] sm:px-9 sm:py-9">
           <Image
             src="/sermon-journal-hero.jpg"
             alt=""
@@ -206,9 +206,9 @@ export default function BiblePage() {
           />
           <div className="relative z-20 flex items-center justify-between gap-5">
             <div className="max-w-[620px]">
-              <div className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#c8b580]">THE SCRIPTURE LIBRARY</div>
-              <h2 className="editorial-heading mt-3 text-[34px] leading-[1.08] text-[#fbf8ee] sm:text-[42px]">Find the words<br className="hidden sm:block" /> that stay with us.</h2>
-              <p className="mt-3 max-w-[440px] text-[12px] leading-5 text-[#bfcec2] sm:text-[13px] sm:leading-6">Search a passage in English or French, or find a verse from words you remember.</p>
+              <div className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#f0d99e] [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]">THE SCRIPTURE LIBRARY</div>
+              <h2 className="editorial-heading mt-3 text-[34px] leading-[1.08] text-[#fbf8ee] [text-shadow:0_2px_5px_rgba(0,0,0,0.9)] sm:text-[42px]">Find the words<br className="hidden sm:block" /> that stay with us.</h2>
+              <p className="mt-3 max-w-[440px] text-[12px] leading-5 text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.95)] sm:text-[13px] sm:leading-6">Search a passage in English or French, or find a verse from words you remember.</p>
             </div>
             <div className="hidden h-[92px] w-[92px] shrink-0 items-center justify-center rounded-full border border-[#d6bd86]/30 bg-white/[0.04] text-[#d6bd86] sm:flex">
               <BookOpen className="h-10 w-10" strokeWidth={1.2} />
@@ -231,7 +231,7 @@ export default function BiblePage() {
             }} aria-label="Bible translation" className="h-12 min-w-0 rounded-xl border border-[#e7e3d8] bg-[#faf9f5] px-3 text-[11px] font-semibold text-[#566258]">
               {translations.map((translation) => <option key={translation.value ?? translation.abbreviation} value={translation.value ?? translation.abbreviation}>{translation.abbreviation} · {translation.verse_count ? `${translation.verse_count.toLocaleString()} verses` : translation.name}</option>)}
             </select>
-            <button onClick={search} disabled={loading} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#17352b] px-6 text-[11px] font-bold text-white transition hover:bg-[#244b3b] disabled:opacity-50"><Search className="h-4 w-4" /> {loading ? "Searching..." : "Search scripture"}</button>
+            <button onClick={search} disabled={loading} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#01897d] px-6 text-[11px] font-bold text-white transition hover:brightness-110 disabled:opacity-50"><Search className="h-4 w-4" /> {loading ? "Searching..." : "Search scripture"}</button>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[9px] text-[#969a90]">
             <span>Search by reference or remembered words</span><span className="hidden h-1 w-1 rounded-full bg-[#c4b998] sm:block" /><span>English & French supported</span>
@@ -312,7 +312,7 @@ export default function BiblePage() {
                   {Array.from({ length: verseCount }, (_, index) => index + 1).map((verse) => <option key={verse} value={verse}>{verse}</option>)}
                 </select>
               </label>
-              <button type="button" onClick={projectSelectedReference} disabled={loading || !selectedVerse} className="mt-[26px] h-11 rounded-xl bg-[#17352b] px-5 text-[11px] font-bold text-white disabled:opacity-50">Project</button>
+              <button type="button" onClick={projectSelectedReference} disabled={loading || !selectedVerse} className="mt-[26px] h-11 rounded-xl bg-[#01897d] px-5 text-[11px] font-bold text-white disabled:opacity-50">Project</button>
             </div>
             {selectedVerse && (
               <label className="mt-3 block max-w-[220px] text-[10px] font-bold uppercase tracking-[0.12em] text-[#777f74]">

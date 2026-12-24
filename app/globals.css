@@ -18,8 +18,8 @@
 }
 
 :root {
-  --forest: #17352b;
-  --forest-deep: #10251e;
+  --forest: #01897d;
+  --forest-deep: #01897d;
   --brass: #c5a56a;
   --paper: #f4f2eb;
   --ink: #1b2b24;
@@ -181,7 +181,7 @@ html[data-theme="dark"] .app-shell [class~="text-white"] {
 }
 
 html[data-theme="dark"] .app-shell [class~="text-[#1b2b24]"],
-html[data-theme="dark"] .app-shell [class~="text-[#17352b]"],
+html[data-theme="dark"] .app-shell [class~="text-[#01897d]"],
 html[data-theme="dark"] .app-shell [class~="text-[#1a3529]"],
 html[data-theme="dark"] .app-shell [class~="text-[#203b2e]"],
 html[data-theme="dark"] .app-shell [class~="text-[#23372c]"],

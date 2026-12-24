@@ -84,7 +84,7 @@ export default function AudioPage() {
             <label className="text-xs font-semibold text-slate-600">Noise reduction<select className="mt-2 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal"><option>Browser-supported</option><option>Disabled</option></select></label>
             <label className="text-xs font-semibold text-slate-600">Sample rate<select className="mt-2 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal"><option>Browser default</option><option>48000 Hz</option></select></label>
           </div>
-          <button onClick={testMicrophone} className="mt-5 flex h-10 items-center gap-2 rounded-lg bg-[#17352b] px-4 text-xs font-semibold text-white transition hover:bg-[#244b3b]"><Mic2 className="h-4 w-4" /> Test microphone</button>
+          <button onClick={testMicrophone} className="mt-5 flex h-10 items-center gap-2 rounded-lg bg-[#01897d] px-4 text-xs font-semibold text-white transition hover:brightness-110"><Mic2 className="h-4 w-4" /> Test microphone</button>
         </ScrollReveal>
         <ScrollReveal className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6" delay={0.08}>
           <div className="flex items-center justify-between"><span className="text-xs font-semibold">Input level</span><Volume2 className="h-4 w-4 text-slate-400" /></div>
