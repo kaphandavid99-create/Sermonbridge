@@ -44,6 +44,8 @@ export default function SettingsPage() {
     pendingSync?: number;
     providers?: { deepl?: boolean; googleTranslate?: boolean; deepgram?: boolean; bibleApi?: boolean };
   }>({});
+  const [deepgramTestState, setDeepgramTestState] = useState<"idle" | "checking" | "ready" | "failed">("idle");
+  const [deepgramTestMessage, setDeepgramTestMessage] = useState("");
   const [r2Status, setR2Status] = useState<{ configured: boolean; reachable: boolean } | null>(null);
   const [r2StatusUnavailable, setR2StatusUnavailable] = useState(false);
   const [checkingR2, setCheckingR2] = useState(true);
@@ -143,6 +145,34 @@ export default function SettingsPage() {
     channel.close();
     setSaved(true);
     setTimeout(() => setSaved(false), 1800);
+  }
+
+  async function testDeepgramConnection() {
+    setDeepgramTestState("checking");
+    setDeepgramTestMessage("");
+    try {
+      const response = await fetch("/api/deepgram/token", { method: "POST", cache: "no-store" });
+      if (!response.ok) {
+        setDeepgramTestState("failed");
+        setDeepgramTestMessage(
+          response.status === 503
+            ? "DEEPGRAM_API_KEY is not configured on this server."
+            : `Token request failed (HTTP ${response.status}). Verify the key has Member-level authorization and check Vercel function logs.`,
+        );
+        return;
+      }
+
+      const result = await response.json() as { accessToken?: unknown };
+      if (typeof result.accessToken !== "string" || !result.accessToken) {
+        throw new Error("Deepgram returned an invalid token response.");
+      }
+      setDeepgramTestState("ready");
+      setDeepgramTestMessage("Deepgram can issue a temporary token. Live transcription is ready.");
+    } catch (error) {
+      console.error("Could not test Deepgram token generation.", error);
+      setDeepgramTestState("failed");
+      setDeepgramTestMessage("Could not complete the token test. Check the connection and Vercel function logs.");
+    }
   }
 
   const selectedTheme = PROJECTOR_THEMES.find((theme) => theme.id === projectorTheme) ?? PROJECTOR_THEMES[0];
@@ -344,9 +374,28 @@ export default function SettingsPage() {
             ] as const).map(([label, ready]) => (
               <div key={label} className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5 text-xs">
                 <span className="font-medium text-slate-700">{label}</span>
-                <span className={ready ? "text-emerald-700" : "text-slate-400"}>{ready ? "Connected" : "Not configured"}</span>
+                <span className={ready ? "text-emerald-700" : "text-slate-400"}>{ready ? "Configured" : "Not configured"}</span>
               </div>
             ))}
+          </div>
+          <div className="mt-2 flex flex-col gap-3 rounded-lg bg-slate-50 px-3 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <span className="font-medium text-slate-700">Live transcription check</span>
+              <p className="mt-1 text-[11px] text-slate-500">Tests whether Deepgram can issue the temporary token required for live audio.</p>
+              {deepgramTestMessage && (
+                <p role="status" aria-live="polite" className={`mt-2 ${deepgramTestState === "ready" ? "text-emerald-700" : "text-red-700"}`}>
+                  {deepgramTestMessage}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => void testDeepgramConnection()}
+              disabled={deepgramTestState === "checking"}
+              className="h-9 shrink-0 rounded-lg border border-slate-300 px-3 font-semibold text-slate-700 hover:bg-white disabled:opacity-50"
+            >
+              {deepgramTestState === "checking" ? "Testing…" : "Test live transcription"}
+            </button>
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5 text-xs">
             <div>
