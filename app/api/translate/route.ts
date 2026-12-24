@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
+    return NextResponse.json({ error: "Please check the information and try again." }, { status: 400 });
   }
   if (
     typeof body.text !== "string" ||
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
   if (provider === "google") {
     if (!googleKey) {
       return NextResponse.json(
-        { error: "Google Cloud Translation is not configured. Add GOOGLE_TRANSLATE_API_KEY or choose DeepL.", configured: false },
+        { error: "The alternate translation service is unavailable.", configured: false },
         { status: 503 },
       );
     }
@@ -77,12 +77,12 @@ export async function POST(request: NextRequest) {
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) {
-      return NextResponse.json({ error: `Google Cloud Translation failed with status ${response.status}.`, configured: true }, { status: 502 });
+      return NextResponse.json({ error: "We couldn't complete the translation. Please try again.", configured: true }, { status: 502 });
     }
     const result = await response.json() as { data?: { translations?: Array<{ translatedText?: string }> } };
     let translatedText = result.data?.translations?.[0]?.translatedText;
     if (!translatedText) {
-      return NextResponse.json({ error: "Google Cloud Translation returned an empty translation." }, { status: 502 });
+      return NextResponse.json({ error: "We couldn't complete the translation. Please try again.", }, { status: 502 });
     }
     translatedText = translatedText
       .replace(/&amp;/g, "&")
@@ -92,12 +92,12 @@ export async function POST(request: NextRequest) {
       .replace(/&gt;/g, ">")
       .replace(/&#x27;/gi, "'")
       .replace(/&#x2F;/gi, "/");
-    return NextResponse.json({ translatedText: repairProviderEncoding(translatedText), provider: "Google Cloud Translation" });
+    return NextResponse.json({ translatedText: repairProviderEncoding(translatedText), provider: "alternate" });
   }
 
   if (!deepLKey) {
     return NextResponse.json(
-      { error: "DeepL is not configured. Add DEEPL_API_KEY or choose Google Cloud Translation.", configured: false },
+      { error: "The translation service is unavailable.", configured: false },
       { status: 503 },
     );
   }
@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
     ? "https://api-free.deepl.com/v2/translate"
     : "https://api.deepl.com/v2/translate";
   let response: Response | null = null;
-  let lastError = "DeepL translation failed.";
+  let lastError = "We couldn't complete the translation. Please try again.";
   const richPayload: Record<string, unknown> = {
     text: [body.text.trim()],
     source_lang: (body.sourceLanguage as string).toUpperCase(),
@@ -140,9 +140,9 @@ export async function POST(request: NextRequest) {
         signal: AbortSignal.timeout(15_000),
       });
       if (response.ok) break;
-      lastError = `DeepL translation failed with status ${response.status}.`;
+      lastError = "We couldn't complete the translation. Please try again.";
     } catch (error) {
-      lastError = error instanceof Error ? error.message : "DeepL translation timed out.";
+      lastError = "The translation service did not respond. Please try again.";
     }
   }
   if (!response?.ok) {
@@ -154,7 +154,7 @@ export async function POST(request: NextRequest) {
   const result = await response.json() as { translations?: Array<{ text?: string }> };
   const translatedText = result.translations?.[0]?.text;
   if (!translatedText) {
-    return NextResponse.json({ error: "DeepL returned an empty translation." }, { status: 502 });
+    return NextResponse.json({ error: "We couldn't complete the translation. Please try again." }, { status: 502 });
   }
-  return NextResponse.json({ translatedText: repairProviderEncoding(translatedText), provider: "DeepL" });
+  return NextResponse.json({ translatedText: repairProviderEncoding(translatedText), provider: "primary" });
 }

@@ -15,14 +15,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: "A valid media id is required." }, { status: 400 });
   }
   if (!isR2Configured()) {
-    return NextResponse.json({ error: "Cloudflare R2 is not configured on the server." }, { status: 503 });
+    return NextResponse.json({ error: "Media storage is not available." }, { status: 503 });
   }
 
   let body: Record<string, unknown>;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
+    return NextResponse.json({ error: "Please check the information and try again." }, { status: 400 });
   }
 
   if (
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     sql = await getNeonStorage();
   } catch (error) {
     console.error("Could not verify Neon while finalizing an R2 media upload.", error);
-    return NextResponse.json({ error: "Persistent database storage is unavailable; the upload could not be finalized." }, { status: 503 });
+    return NextResponse.json({ error: "Your media library is temporarily unavailable." }, { status: 503 });
   }
   const filename = safeMediaFilename(body.filename);
   const contentType = body.contentType;
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     storage = getR2Storage();
   } catch (error) {
     console.error("Could not configure R2 while finalizing a media upload.", error);
-    return NextResponse.json({ error: "Cloudflare R2 is unavailable; the upload could not be finalized." }, { status: 503 });
+    return NextResponse.json({ error: "Media storage is temporarily unavailable." }, { status: 503 });
   }
   const { client, bucket } = storage;
 
@@ -75,10 +75,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
   } catch (error) {
     if (isR2ObjectNotFound(error)) {
-      return NextResponse.json({ error: "The uploaded file was not found in R2. Please upload it again." }, { status: 404 });
+      return NextResponse.json({ error: "The uploaded file could not be found. Please upload it again." }, { status: 404 });
     }
     console.error("Could not verify an uploaded R2 media object.", error);
-    return NextResponse.json({ error: "Could not verify the uploaded file in R2." }, { status: 502 });
+    return NextResponse.json({ error: "We couldn't verify the uploaded file. Please try again." }, { status: 502 });
   }
 
   if (!uploadMatches) {

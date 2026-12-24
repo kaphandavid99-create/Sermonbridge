@@ -7,7 +7,7 @@ export async function POST(request: Request) {
     const role = body.role;
     const type = body.type;
     if ((role !== "pc" && role !== "phone") || (type !== "offer" && type !== "answer" && type !== "ice")) {
-      return Response.json({ error: "Invalid WebRTC signal." }, { status: 400 });
+      return Response.json({ error: "The connection could not be completed." }, { status: 400 });
     }
     const result = await postRemoteSignal({
       sessionId: requiredString(body.sessionId, "Session ID"),

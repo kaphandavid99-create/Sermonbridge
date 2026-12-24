@@ -64,7 +64,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const syncWhenOnline = async () => {
       try {
         const response = await fetch("/api/sync", { method: "POST" });
-        if (!response.ok) throw new Error("Offline sermon data could not sync to Neon.");
+        if (!response.ok) throw new Error("Your recent changes could not synchronize.");
       } catch (error) {
         console.error("Sermon Bridge sync failed.", error);
       }

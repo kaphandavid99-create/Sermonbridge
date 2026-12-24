@@ -47,7 +47,7 @@ export default function HistoryPage() {
     setRecordingStatus((current) => ({ ...current, [id]: "checking" }));
     try {
       const storageResponse = await fetch("/api/storage/status");
-      if (!storageResponse.ok) throw new Error("Could not check R2 configuration.");
+      if (!storageResponse.ok) throw new Error("Could not check audio recording availability.");
       const storage = await storageResponse.json() as { configured?: unknown; reachable?: unknown };
       if (storage.configured !== true) {
         setRecordingStatus((current) => ({ ...current, [id]: "unconfigured" }));
@@ -141,21 +141,21 @@ export default function HistoryPage() {
                 {details[session.id].scriptures.length > 0 && <p className="mt-4 text-xs text-slate-600">References: {details[session.id].scriptures.map((reference) => `${reference.english_name} ${reference.chapter_number}${reference.start_verse ? `:${reference.start_verse}` : ""}`).join(", ")}</p>}
                 <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-200 pt-3">
                   <span className="text-xs font-medium text-slate-600">Audio recording</span>
-                  {recordingStatus[session.id] === "checking" && <span className="text-xs text-slate-400">Checking R2…</span>}
+                  {recordingStatus[session.id] === "checking" && <span className="text-xs text-slate-400">Checking recording…</span>}
                   {recordingStatus[session.id] === "available" && (
                     <a href={`/api/sessions/recording?id=${encodeURIComponent(session.id)}`} className="text-xs font-semibold text-emerald-800 underline">
                       Download audio
                     </a>
                   )}
                   {recordingStatus[session.id] === "missing" && <span className="text-xs text-slate-400">No audio recording was saved for this sermon.</span>}
-                  {recordingStatus[session.id] === "unconfigured" && <span className="text-xs text-slate-400">Cloudflare R2 is not configured.</span>}
-                  {recordingStatus[session.id] === "unavailable" && <span className="text-xs text-amber-700">Could not check the R2 recording. Try again later.</span>}
+                  {recordingStatus[session.id] === "unconfigured" && <span className="text-xs text-slate-400">Audio recording storage is not available.</span>}
+                  {recordingStatus[session.id] === "unavailable" && <span className="text-xs text-amber-700">We could not check the audio recording. Try again later.</span>}
                 </div>
               </div>
             )}
           </div>
         ))}
-        {filtered.length === 0 && <div className="grid min-h-[280px] place-items-center text-center"><div><History className="mx-auto h-6 w-6 text-slate-300" /><p className="mt-3 text-sm font-medium text-slate-600">No sermon history</p><p className="mt-1 text-xs text-slate-400">Services sync to Neon when connected and remain available offline.</p></div></div>}
+        {filtered.length === 0 && <div className="grid min-h-[280px] place-items-center text-center"><div><History className="mx-auto h-6 w-6 text-slate-300" /><p className="mt-3 text-sm font-medium text-slate-600">No sermon history</p><p className="mt-1 text-xs text-slate-400">Your sermon history will appear here when services are available.</p></div></div>}
       </ScrollReveal>
     </AppShell>
   );

@@ -26,10 +26,6 @@ function setProjectorStatus(status: string) {
   window.dispatchEvent(new CustomEvent(STATUS_EVENT, { detail: status }));
 }
 
-function getErrorMessage(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
-}
-
 export function ProjectorDisplayManager() {
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("output") === "1") return;
@@ -105,17 +101,17 @@ export function ProjectorDisplayManager() {
             () => setProjectorStatus("Projector is showing on the external display."),
             (error: unknown) => {
               console.error("Could not make the projector fullscreen on the external display.", error);
-              setProjectorStatus(`Could not open projector output: ${getErrorMessage(error)}`);
+              setProjectorStatus("We couldn't open the projector output. Please try again.");
             },
           );
         });
         createdWindow.once("tauri://error", (error) => {
           console.error("Could not create the external projector window.", error);
-          setProjectorStatus(`Could not open projector output: ${getErrorMessage(error)}`);
+          setProjectorStatus("We couldn't open the projector output. Please try again.");
         });
       } catch (error) {
         console.error("Could not detect or open an external projector display.", error);
-        setProjectorStatus(`Projector output failed: ${getErrorMessage(error)}`);
+        setProjectorStatus("We couldn't open the projector output. Please try again.");
       } finally {
         nativeCheckInProgress = false;
       }

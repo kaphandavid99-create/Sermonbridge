@@ -72,10 +72,8 @@ async function remoteApiRequest(path: string, credential: string, body: Record<s
   });
   const result: unknown = await response.json();
   if (!response.ok) {
-    const message = result && typeof result === "object" && "error" in result && typeof result.error === "string"
-      ? result.error
-      : "Remote request failed.";
-    throw new Error(message);
+    void result;
+    throw new Error("We couldn't complete this action. Please try again.");
   }
   return result;
 }
@@ -102,7 +100,7 @@ async function getIceServers(
   });
   const data = await response.json();
   if (!response.ok || !Array.isArray(data.iceServers)) {
-    throw new Error(data.error || "Could not load WebRTC connection settings.");
+    throw new Error("We couldn't prepare the remote connection.");
   }
   return data.iceServers as RTCIceServer[];
 }
@@ -153,7 +151,7 @@ export function RemoteControl() {
       const secret = pc?.pcSecret ?? phone?.deviceKey;
       if (credentials && secret) {
         void remoteApiRequest("/api/remote/command", secret, credentials)
-          .catch((error: unknown) => setError(error instanceof Error ? error.message : "Could not send remote command."));
+          .catch(() => setError("We couldn't send the remote control action. Please try again."));
       }
       return;
     }
@@ -232,7 +230,7 @@ export function RemoteControl() {
       pcCredentialsRef.current = { sessionId, pcSecret };
       const relay = createHostedRelay(sessionId, "pc", pcSecret);
       hostedRelayRef.current = relay;
-      relay.connection.on("failed", () => setStatus("Connection error"));
+      relay.connection.on("failed", () => setStatus("Connection interrupted"));
 
       const subscribeDeviceSignal = async (deviceId: string) => {
         const channelName = remoteSignalChannel(sessionId, deviceId);
@@ -296,7 +294,7 @@ export function RemoteControl() {
           try {
             await syncPcDevices(message.data as RemoteDevice[]);
           } catch (caught) {
-            setError(caught instanceof Error ? caught.message : "Could not subscribe to device audio.");
+            setError("We couldn't connect your microphone.");
           }
           return;
         }
@@ -329,7 +327,7 @@ export function RemoteControl() {
               hostedChannelsRef.current.delete(channelName);
             }));
           } catch (caught) {
-            setError(caught instanceof Error ? caught.message : "Could not unsubscribe from device audio.");
+            setError("We couldn't disconnect the remote microphone.");
           }
         }
         if (message.name === "remote:closed") {
@@ -351,7 +349,7 @@ export function RemoteControl() {
         cache: "no-store",
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not restore the remote session.");
+      if (!response.ok) throw new Error("We couldn't restore the remote connection.");
       await syncPcDevices(data.devices ?? []);
       if (data.state && typeof data.state === "object") {
         for (const [type, payload] of Object.entries(data.state)) applyProjectorCommand({ type, payload });
@@ -389,7 +387,7 @@ export function RemoteControl() {
       localStorage.removeItem(PC_CREDENTIALS_KEY);
     });
     socket.on("remote:error", (payload: { message?: string }) => setError(payload.message || "Connection error"));
-    socket.on("connect_error", () => setStatus("Connection error"));
+    socket.on("connect_error", () => setStatus("Connection interrupted"));
     socket.on("disconnect", () => setStatus("Disconnected"));
 
     socket.on("webrtc:offer", async ({ fromSocketId, description }: { fromSocketId: string; description: RTCSessionDescriptionInit }) => {
@@ -450,13 +448,13 @@ export function RemoteControl() {
           } catch (caught) {
             localStorage.removeItem(PC_CREDENTIALS_KEY);
             pcCredentialsRef.current = null;
-            setError(caught instanceof Error ? caught.message : "The saved pairing session expired.");
+            setError("This connection session has expired. Please pair again.");
           }
         }
       }
       const response = await fetch("/api/remote/session", { method: "POST" });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not create pairing session.");
+      if (!response.ok) throw new Error("We couldn't prepare the connection.");
       localStorage.setItem(PC_CREDENTIALS_KEY, JSON.stringify({ sessionId: data.sessionId, pcSecret: data.pcSecret }));
       pcCredentialsRef.current = { sessionId: data.sessionId, pcSecret: data.pcSecret };
       const link = `${window.location.origin}/?remoteSession=${encodeURIComponent(data.sessionId)}&remoteToken=${encodeURIComponent(data.pairingToken)}`;
@@ -465,7 +463,7 @@ export function RemoteControl() {
       setStatus("Waiting for connection");
       await connectPcSocket(data.sessionId, data.pcSecret);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not create pairing session.");
+      setError("We couldn't prepare the connection. Please try again.");
     }
   }, [connectPcSocket]);
 
@@ -487,8 +485,8 @@ export function RemoteControl() {
         setQrDataUrl(await QRCode.toDataURL(link, { width: 320, margin: 2 }));
       }
     } catch (caught) {
-      setStatus("Connection error");
-      setError(caught instanceof Error ? caught.message : "Could not reconnect the PC.");
+      setStatus("Connection interrupted");
+      setError("We couldn't reconnect this device.");
     }
   }, [connectPcSocket]);
 
@@ -505,7 +503,7 @@ export function RemoteControl() {
   const performPcAction = useCallback(async (action: string, deviceId?: string) => {
     if (USE_HOSTED_RELAY) {
       const credentials = pcCredentialsRef.current;
-      if (!credentials) throw new Error("The PC pairing session is not connected.");
+      if (!credentials) throw new Error("Please connect this device before continuing.");
       const result = await remoteApiRequest("/api/remote/action", credentials.pcSecret, {
         sessionId: credentials.sessionId,
         action,
@@ -527,7 +525,7 @@ export function RemoteControl() {
   const disconnectDevice = useCallback((deviceId: string) => {
     if (USE_HOSTED_RELAY) {
       void performPcAction("disconnect-device", deviceId).catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : "Could not disconnect device.");
+        setError("We couldn't disconnect the device.");
       });
       return;
     }
@@ -537,7 +535,7 @@ export function RemoteControl() {
   const deleteDevice = useCallback((deviceId: string) => {
     if (USE_HOSTED_RELAY) {
       void performPcAction("delete-device", deviceId).catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : "Could not delete device.");
+        setError("We couldn't remove the device.");
       });
       return;
     }
@@ -547,7 +545,7 @@ export function RemoteControl() {
   const disconnectAll = useCallback(() => {
     if (USE_HOSTED_RELAY) {
       void performPcAction("disconnect-all").catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : "Could not disconnect devices.");
+        setError("We couldn't disconnect the devices.");
       });
       return;
     }
@@ -556,7 +554,7 @@ export function RemoteControl() {
   const approveDevice = useCallback((deviceId: string) => {
     if (USE_HOSTED_RELAY) {
       void performPcAction("approve", deviceId).catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : "Could not approve device.");
+        setError("We couldn't approve the device.");
       });
       return;
     }
@@ -565,7 +563,7 @@ export function RemoteControl() {
 
   const refreshPairingCode = useCallback(() => {
     void performPcAction("new-pairing-token").catch((caught: unknown) => {
-      setError(caught instanceof Error ? caught.message : "Could not refresh the pairing code.");
+      setError("We couldn't refresh the connection code.");
     });
   }, [performPcAction]);
 
@@ -600,7 +598,7 @@ export function RemoteControl() {
       if (message.name === "remote:closed") {
         setMobileStatus("Disconnected");
         stopPhoneMicrophone();
-        setError("The PC closed the pairing session.");
+        setError("The connection was closed.");
         localStorage.removeItem(DEVICE_KEY);
         phoneCredentialsRef.current = null;
         relay.close();
@@ -643,7 +641,7 @@ export function RemoteControl() {
         body: JSON.stringify({ sessionId, token, deviceName }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Pairing failed.");
+      if (!response.ok) throw new Error("We couldn't connect the device.");
       paired = true;
       localStorage.setItem(DEVICE_KEY, JSON.stringify({ sessionId: data.sessionId, deviceId: data.deviceId, deviceKey: data.deviceKey }));
       phoneCredentialsRef.current = { sessionId: data.sessionId, deviceId: data.deviceId, deviceKey: data.deviceKey };
@@ -655,13 +653,13 @@ export function RemoteControl() {
       const scheduleApprovalCheck = () => window.setTimeout(() => {
         void waitForApproval().catch((caught: unknown) => {
           setMobileStatus("Connection error");
-          setError(caught instanceof Error ? caught.message : "Could not check pairing status.");
+          setError("We couldn't check the connection status.");
         });
       }, 800);
       const waitForApproval = async () => {
         if (Date.now() > deadline) {
           setMobileStatus("Session expired");
-          setError("The PC pairing session expired.");
+          setError("This connection code has expired. Please create a new one.");
           return;
         }
         const statusUrl = USE_HOSTED_RELAY
@@ -675,7 +673,7 @@ export function RemoteControl() {
         pcSocketIdRef.current = typeof statusData.pcSocketId === "string" ? statusData.pcSocketId : null;
         if (!statusResponse.ok) {
           setMobileStatus("Session expired");
-          setError(statusData.error || "The PC pairing session expired.");
+          setError(statusData.error || "This connection code has expired. Please create a new one.");
           return;
         }
         if (USE_HOSTED_RELAY && device?.status === "connected") {
@@ -707,19 +705,20 @@ export function RemoteControl() {
         socket.on("remote:closed", () => {
           setMobileStatus("Disconnected");
           stopPhoneMicrophone();
-          setError("The PC closed the pairing session.");
+          setError("The connection was closed.");
           localStorage.removeItem(DEVICE_KEY);
         });
         socket.on("remote:error", (payload: { message?: string }) => {
           setMobileStatus("Connection error");
-          setError(payload.message || "Could not connect.");
+          void payload;
+          setError("We couldn't complete the connection.");
         });
         socket.on("disconnect", () => setMobileStatus("Disconnected"));
       };
       await waitForApproval();
     } catch (caught) {
       setMobileStatus("Connection error");
-      setError(caught instanceof Error ? caught.message : "Pairing failed.");
+      setError("We couldn't connect the device.");
     } finally {
       if (!paired) pairingAttemptRef.current.delete(attemptKey);
     }
@@ -748,7 +747,7 @@ export function RemoteControl() {
           void connectHostedPhone(sessionId, deviceId, deviceKey)
             .catch((caught: unknown) => {
               setMobileStatus("Connection error");
-              setError(caught instanceof Error ? caught.message : "Could not reconnect the phone.");
+              setError("We couldn't reconnect the phone.");
             });
         }, 0);
         return () => window.clearTimeout(timer);
@@ -778,7 +777,8 @@ export function RemoteControl() {
       });
       socket.on("remote:error", (payload: { message?: string }) => {
         setMobileStatus("Connection error");
-        setError(payload.message || "Could not reconnect.");
+        void payload;
+        setError("We couldn't reconnect the device.");
       });
     } catch {
       localStorage.removeItem(DEVICE_KEY);
@@ -827,13 +827,13 @@ export function RemoteControl() {
               setScanOpen(false);
               await connectPhoneFromLink(sessionId, token);
             } catch (caught) {
-              setError(caught instanceof Error ? caught.message : "Could not read the pairing code.");
+              setError("We couldn't read the connection code.");
             }
           },
           () => undefined,
         );
       } catch (caught) {
-        setError(caught instanceof Error ? caught.message : "Camera permission was denied.");
+        setError("Please allow camera access to scan the connection code.");
       }
     });
     return () => {
@@ -907,7 +907,7 @@ export function RemoteControl() {
       }
       setMicActive(true);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Microphone permission was denied.");
+      setError("Please allow microphone access to continue.");
     }
   }, [micActive, sendHostedSignal, stopPhoneMicrophone]);
 
@@ -935,7 +935,7 @@ export function RemoteControl() {
         sessionId: credentials.sessionId,
         deviceId: credentials.deviceId,
       }).catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : "Could not disconnect this phone.");
+        setError("We couldn't disconnect this phone.");
       });
     } else {
       socketRef.current?.emit("remote:disconnect-self");

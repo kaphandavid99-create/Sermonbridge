@@ -17,7 +17,7 @@ export default function AudioPage() {
       setDevices(items.filter((item) => item.kind === "audioinput"));
       setStatus("Device list refreshed");
     } catch {
-      setStatus("Could not access media devices");
+      setStatus("We couldn't access the available microphones.");
     }
   }
 
@@ -26,7 +26,7 @@ export default function AudioPage() {
     navigator.mediaDevices?.enumerateDevices().then((items) => {
       if (active) setDevices(items.filter((item) => item.kind === "audioinput"));
     }).catch(() => {
-      if (active) setStatus("Could not access media devices");
+      if (active) setStatus("We couldn't access the available microphones.");
     });
     return () => { active = false; };
   }, []);
@@ -64,7 +64,7 @@ export default function AudioPage() {
       };
       read();
     } catch {
-      setStatus("Microphone permission denied or device unavailable");
+      setStatus("Please allow microphone access or choose another connected microphone.");
     }
   }
 

@@ -39,7 +39,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   if (!isR2Configured()) {
-    return Response.json({ error: "Cloudflare R2 is not configured on the server." }, { status: 503 });
+    return Response.json({ error: "Media storage is not available." }, { status: 503 });
   }
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);
@@ -121,23 +121,23 @@ export async function POST(request: NextRequest) {
     if (error instanceof S3ServiceException &&
       (error.name === "AccessDenied" || error.$metadata.httpStatusCode === 403)) {
       return Response.json({
-        error: "R2 denied the media upload. The configured token needs Object Read & Write permission on the bucket named by R2_BUCKET_NAME.",
+        error: "We couldn't save the media file. Please check the storage settings.",
       }, { status: 403 });
     }
-    return Response.json({ error: "The media could not be uploaded to Cloudflare R2." }, { status: 502 });
+    return Response.json({ error: "We couldn't upload the media. Please try again." }, { status: 502 });
   }
 }
 
 export async function DELETE(request: NextRequest) {
   if (!isR2Configured()) {
-    return Response.json({ error: "Cloudflare R2 is not configured on the server." }, { status: 503 });
+    return Response.json({ error: "Media storage is not available." }, { status: 503 });
   }
 
   let body: { id?: unknown };
   try {
     body = await request.json();
   } catch {
-    return Response.json({ error: "Request body must be valid JSON." }, { status: 400 });
+    return Response.json({ error: "Please check the information and try again." }, { status: 400 });
   }
   if (typeof body.id !== "string" || !uuidPattern.test(body.id)) {
     return Response.json({ error: "A valid media id is required." }, { status: 400 });
@@ -169,6 +169,6 @@ export async function DELETE(request: NextRequest) {
     return Response.json({ deleted: true });
   } catch (error) {
     console.error("Could not delete uploaded media from R2.", error);
-    return Response.json({ error: "The media could not be deleted. Check the R2 token's Object Read & Write access." }, { status: 502 });
+    return Response.json({ error: "We couldn't delete the media file. Please try again." }, { status: 502 });
   }
 }

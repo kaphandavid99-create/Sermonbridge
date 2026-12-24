@@ -28,7 +28,7 @@ export async function GET(_request: Request, context: RouteContext) {
       kind: "image" | "video";
     } | undefined;
   if (!media) return Response.json({ error: "Media item was not found." }, { status: 404 });
-  if (!isR2Configured()) return Response.json({ error: "Cloudflare R2 is not configured." }, { status: 503 });
+  if (!isR2Configured()) return Response.json({ error: "Media storage is not available." }, { status: 503 });
 
   try {
     const { client, bucket } = getR2Storage();
@@ -45,6 +45,6 @@ export async function GET(_request: Request, context: RouteContext) {
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Could not create an R2 media playback URL.", error);
-    return Response.json({ error: "Could not create a signed playback URL. Check the server's R2 credentials." }, { status: 500 });
+    return Response.json({ error: "We couldn't prepare this media for playback. Please try again." }, { status: 500 });
   }
 }

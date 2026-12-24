@@ -28,12 +28,12 @@ export async function POST(request: NextRequest) {
   try {
     formData = await request.formData();
   } catch {
-    return NextResponse.json({ error: "Upload a JSON Bible file using the file field." }, { status: 400 });
+    return NextResponse.json({ error: "Please choose a Bible file to import." }, { status: 400 });
   }
 
   const file = formData.get("file");
   if (!(file instanceof File)) {
-    return NextResponse.json({ error: "Select a Bible JSON file to import." }, { status: 400 });
+    return NextResponse.json({ error: "Please select a Bible file to import." }, { status: 400 });
   }
   if (file.size === 0 || file.size > MAX_FILE_BYTES) {
     return NextResponse.json({ error: "The Bible file must be between 1 byte and 50 MB." }, { status: 413 });
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
   try {
     payload = JSON.parse(await file.text()) as ImportPayload;
   } catch {
-    return NextResponse.json({ error: "The selected file is not valid JSON." }, { status: 400 });
+    return NextResponse.json({ error: "The selected file is not a valid Bible file." }, { status: 400 });
   }
 
   const translation = payload.translation;

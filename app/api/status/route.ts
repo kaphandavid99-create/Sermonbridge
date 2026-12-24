@@ -13,9 +13,8 @@ export async function GET() {
   } catch (error) {
     if (!isVercel) throw error;
     return NextResponse.json({
-      database: "Neon (unavailable)",
+      database: "Temporarily unavailable",
       storageMode: "neon-unavailable",
-      databaseError: error instanceof Error ? error.message : "Neon connection failed.",
       providers: {
         deepl: Boolean(process.env.DEEPL_API_KEY),
         googleTranslate: Boolean(process.env.GOOGLE_TRANSLATE_API_KEY),
@@ -36,7 +35,7 @@ export async function GET() {
     ? (db.prepare("SELECT COUNT(*) AS count FROM sync_queue WHERE sync_status = 'pending'").get() as { count: number }).count
     : 0;
   return NextResponse.json({
-    database: neon ? "Neon (online)" : "SQLite (offline)",
+    database: neon ? "Available" : "Available offline",
     storageMode: neon ? "neon" : "sqlite-offline",
     pendingSync,
     providers: {
@@ -45,7 +44,6 @@ export async function GET() {
       deepgram: Boolean(process.env.DEEPGRAM_API_KEY),
       bibleApi: Boolean(process.env.BIBLE_API_KEY && process.env.BIBLE_API_BASE_URL),
     },
-    databasePath,
     databaseBytes: databasePath && fs.existsSync(databasePath) ? fs.statSync(databasePath).size : 0,
     bookCount,
     verseCount,

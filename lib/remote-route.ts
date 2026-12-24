@@ -2,7 +2,12 @@ import { RemoteHttpError, readBearer } from "@/lib/remote-cloud";
 
 export function remoteJsonError(error: unknown) {
   if (error instanceof RemoteHttpError) {
-    return Response.json({ error: error.message }, { status: error.status, headers: { "Cache-Control": "no-store" } });
+    const friendlyMessage = error.status === 401
+      ? "Your connection session has expired. Please pair again."
+      : error.status === 429
+        ? "Please wait a moment before trying again."
+        : "We couldn't complete this action. Please try again.";
+    return Response.json({ error: friendlyMessage }, { status: error.status, headers: { "Cache-Control": "no-store" } });
   }
   console.error("Remote control request failed.", error);
   return Response.json(
@@ -21,7 +26,7 @@ export async function readRemoteJson(request: Request) {
   try {
     return raw ? JSON.parse(raw) as Record<string, unknown> : {};
   } catch {
-    throw new RemoteHttpError("Request body must be valid JSON.", 400);
+    throw new RemoteHttpError("Please check the information and try again.", 400);
   }
 }
 

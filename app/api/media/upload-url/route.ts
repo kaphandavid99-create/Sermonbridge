@@ -8,14 +8,14 @@ import { getR2Storage, isR2Configured } from "@/lib/r2-storage";
 
 export async function POST(request: NextRequest) {
   if (!isR2Configured()) {
-    return NextResponse.json({ error: "Cloudflare R2 is not configured on the server." }, { status: 503 });
+    return NextResponse.json({ error: "Media storage is not available." }, { status: 503 });
   }
 
   let body: Record<string, unknown>;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
+    return NextResponse.json({ error: "Please check the information and try again." }, { status: 400 });
   }
 
   if (
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
     await getNeonStorage();
   } catch (error) {
     console.error("Could not verify Neon before preparing an R2 media upload.", error);
-    return NextResponse.json({ error: "Persistent database storage is unavailable; the upload cannot be finalized." }, { status: 503 });
+    return NextResponse.json({ error: "Your media library is temporarily unavailable." }, { status: 503 });
   }
   const id = randomUUID();
   const filename = safeMediaFilename(body.filename);
@@ -59,6 +59,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ id, uploadUrl, expiresIn: 900 }, { status: 201 });
   } catch (error) {
     console.error("Could not create a signed R2 media upload URL.", error);
-    return NextResponse.json({ error: "Could not prepare the media upload. Check the R2 configuration." }, { status: 502 });
+    return NextResponse.json({ error: "We couldn't prepare the media upload. Please try again." }, { status: 502 });
   }
 }

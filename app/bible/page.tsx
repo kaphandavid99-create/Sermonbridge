@@ -66,7 +66,7 @@ export default function BiblePage() {
   useEffect(() => {
     fetch("/api/bible/translations").then(async (response) => {
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Could not load Bible translations.");
+      if (!response.ok) throw new Error("We couldn't load the Bible translations.");
       return data;
     }).then((data) => {
       const available = data.translations ?? [];
@@ -74,16 +74,16 @@ export default function BiblePage() {
       const stored = localStorage.getItem("setting-bible-version");
       if (stored && available.some((translation: { abbreviation: string; value?: string }) => (translation.value ?? translation.abbreviation) === stored)) setVersion(stored);
       else if (available.length) setVersion(available.find((translation: { abbreviation: string }) => translation.abbreviation === "WEB")?.value ?? available[0].value ?? available[0].abbreviation);
-    }).catch((error) => setImportStatus(error instanceof Error ? error.message : "Could not load Bible translations."));
+    }).catch(() => setImportStatus("We couldn't load the available Bible translations."));
   }, []);
 
   useEffect(() => {
     fetch("/api/bible/catalog", { cache: "no-store" }).then(async (response) => {
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Could not load the Bible catalog.");
+      if (!response.ok) throw new Error("We couldn't load the Bible library.");
       return data;
     }).then((data) => setCatalog(data.books ?? []))
-      .catch((error) => setSearchError(error instanceof Error ? error.message : "Could not load the Bible catalog."));
+      .catch(() => setSearchError("We couldn't load the Bible library."));
   }, []);
 
   const testamentBooks = catalog.filter((book) => book.testament === testament);
@@ -96,7 +96,7 @@ export default function BiblePage() {
     try {
       const response = await fetch(`/api/bible/search?q=${encodeURIComponent(query)}&version=${encodeURIComponent(version)}`);
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Bible search failed.");
+      if (!response.ok) throw new Error("We couldn't find that passage.");
       const matches: BiblePassage[] = data.matches ?? [];
       const quotationMatches: BibleQuotation[] = data.quotations ?? [];
       setResults(matches);
@@ -119,8 +119,8 @@ export default function BiblePage() {
         }
 
       }
-    } catch (error) {
-      setSearchError(error instanceof Error ? error.message : "Bible search failed.");
+    } catch {
+      setSearchError("We couldn't find that passage. Please check the reference and try again.");
       setResults([]);
       setQuotations([]);
       setProjectionStatus("");
@@ -151,7 +151,7 @@ export default function BiblePage() {
     try {
       const response = await fetch(`/api/bible/search?q=${encodeURIComponent(reference)}&version=${encodeURIComponent(version)}`);
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Bible search failed.");
+      if (!response.ok) throw new Error("We couldn't find that passage.");
       const passage = (data.matches ?? []).find((match: BiblePassage) => match.verses.length > 0);
       if (!passage) throw new Error("The selected scripture was not found.");
       projectScripture(passage);
@@ -159,8 +159,8 @@ export default function BiblePage() {
       setQuotations([]);
       setProjectionStatus(`Showing ${passage.reference.normalized} on the projector.`);
       setSearchError("");
-    } catch (error) {
-      setSearchError(error instanceof Error ? error.message : "Could not project the selected scripture.");
+    } catch {
+      setSearchError("We couldn't project the selected passage. Please try again.");
       setProjectionStatus("");
     } finally {
       setLoading(false);
@@ -176,7 +176,7 @@ export default function BiblePage() {
       formData.set("file", file);
       const response = await fetch("/api/bible/import", { method: "POST", body: formData });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Bible import failed.");
+      if (!response.ok) throw new Error("We couldn't import that Bible file.");
       setImportStatus(`${result.abbreviation}: imported ${result.verseCount} verse records. License: ${result.licenseInformation}`);
       const translationResponse = await fetch("/api/bible/translations");
       if (!translationResponse.ok) throw new Error("Imported, but could not refresh the translation list.");
@@ -185,7 +185,7 @@ export default function BiblePage() {
       setVersion(result.abbreviation);
       localStorage.setItem("setting-bible-version", result.abbreviation);
     } catch (error) {
-      setImportStatus(error instanceof Error ? error.message : "Bible import failed.");
+      setImportStatus("We couldn't import that Bible file. Please check the file and try again.");
     } finally {
       setImporting(false);
     }
@@ -362,11 +362,11 @@ export default function BiblePage() {
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#fffefa] text-[#8f7a4e]"><Upload className="h-4 w-4" /></span>
             <div>
               <h3 className="text-[11px] font-semibold text-[#3d4c40]">Bring your own licensed translation</h3>
-              <p className="mt-1 max-w-[560px] text-[10px] leading-4 text-[#7c8378]">Import JSON to store it locally. Confirm that your translation license permits local storage and use.</p>
+              <p className="mt-1 max-w-[560px] text-[10px] leading-4 text-[#7c8378]">Import a Bible file to use it on this device. Confirm that your translation license permits local use.</p>
             </div>
           </div>
           <label className="flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#d8d4c8] bg-[#fffefa] px-4 text-[10px] font-bold text-[#566258] transition hover:border-[#b8b09d] hover:bg-white">
-            <Upload className="h-3.5 w-3.5" /> {importing ? "Importing…" : "Choose JSON"}
+            <Upload className="h-3.5 w-3.5" /> {importing ? "Importing…" : "Choose Bible file"}
             <input type="file" accept=".json,application/json" disabled={importing} className="sr-only" onChange={(event) => {
               void importBible(event.target.files?.[0]);
               event.currentTarget.value = "";

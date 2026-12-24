@@ -12,8 +12,8 @@ export async function GET() {
     JOIN platform_media m ON m.id = s.setting_value AND m.kind = 'image'
     WHERE s.setting_key = 'platform_logo_media_id'
   `).get() as { object_key: string } | undefined;
-  if (!logo) return Response.json({ error: "No platform logo has been uploaded." }, { status: 404 });
-  if (!isR2Configured()) return Response.json({ error: "Cloudflare R2 is not configured." }, { status: 503 });
+  if (!logo) return Response.json({ error: "No brand image has been uploaded." }, { status: 404 });
+  if (!isR2Configured()) return Response.json({ error: "The brand image is temporarily unavailable." }, { status: 503 });
 
   try {
     const { client, bucket } = getR2Storage();
@@ -29,9 +29,9 @@ export async function GET() {
     });
   } catch (error) {
     if (isR2ObjectNotFound(error)) {
-      return Response.json({ error: "The platform logo file is missing from R2." }, { status: 404 });
+      return Response.json({ error: "The brand image could not be found." }, { status: 404 });
     }
     console.error("Could not retrieve the platform logo from R2.", error);
-    return Response.json({ error: "Could not retrieve the platform logo from R2." }, { status: 502 });
+    return Response.json({ error: "The brand image is temporarily unavailable." }, { status: 502 });
   }
 }

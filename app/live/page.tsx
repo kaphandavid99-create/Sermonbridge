@@ -173,7 +173,7 @@ export default function LivePage() {
   const [status, setStatus] = useState("Microphone stopped");
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [r2Configured, setR2Configured] = useState<boolean | null>(null);
-  const [r2ConfigurationMessage, setR2ConfigurationMessage] = useState("Checking Cloudflare R2...");
+  const [r2ConfigurationMessage, setR2ConfigurationMessage] = useState("Checking audio recording availability...");
   const [saveAudioToR2, setSaveAudioToR2] = useState(false);
   const [audioUploadMessage, setAudioUploadMessage] = useState("");
   const [audioUploadPending, setAudioUploadPending] = useState(false);
@@ -213,7 +213,7 @@ export default function LivePage() {
     const mediaDevices = navigator.mediaDevices;
     void fetch("/api/storage/status")
       .then(async (response) => {
-        if (!response.ok) throw new Error("Could not check R2 configuration.");
+        if (!response.ok) throw new Error("Could not check audio recording availability.");
         return response.json() as Promise<{ configured?: unknown; reachable?: unknown }>;
       })
       .then((result) => {
@@ -222,16 +222,16 @@ export default function LivePage() {
         setR2Configured(reachable);
         setR2ConfigurationMessage(
           result.configured !== true
-            ? "Add the R2 server environment variables and restart the app."
+            ? "Audio recording storage is not configured. Please contact your administrator."
             : reachable
-            ? "R2 bucket is reachable. Upload permission is checked when saving a recording."
-              : "R2 settings are present, but the bucket could not be reached. Check the credentials, endpoint, bucket permissions, and internet connection.",
+            ? "Audio recording storage is available."
+              : "Audio recording storage is temporarily unavailable. Check your internet connection and try again.",
         );
       })
       .catch(() => {
         if (!active) return;
         setR2Configured(false);
-        setR2ConfigurationMessage("Could not verify R2. Check the server environment and internet connection.");
+        setR2ConfigurationMessage("Could not verify audio recording storage. Check your internet connection and try again.");
       });
     const refreshDevices = async () => {
       try {
@@ -293,10 +293,10 @@ export default function LivePage() {
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) r2AudioChunksRef.current.push(event.data);
     };
-    recorder.onerror = () => setAudioUploadMessage("Audio recording encountered an error. Stop the service and check the recording upload status.");
+    recorder.onerror = () => setAudioUploadMessage("Audio recording stopped unexpectedly. Please check the recording status and try again.");
     recorder.start(1000);
     r2AudioRecorderRef.current = recorder;
-    setAudioUploadMessage("Recording audio locally. It will upload to R2 when you stop the service.");
+    setAudioUploadMessage("Recording audio. It will be saved after you stop the service.");
   }
 
   function stopR2AudioRecording() {
@@ -334,7 +334,7 @@ export default function LivePage() {
     const pending = pendingAudioRecordingRef.current;
     if (!pending) return false;
     setAudioUploadPending(true);
-    setAudioUploadMessage("Uploading sermon audio to Cloudflare R2...");
+    setAudioUploadMessage("Saving sermon audio...");
 
     try {
       let response: Response;
@@ -345,23 +345,22 @@ export default function LivePage() {
           body: pending.blob,
         });
       } catch {
-        throw new Error("Could not reach the app server. Make sure Sermon Bridge is online and retry.");
+        throw new Error("Unable to connect. Make sure Sermon Bridge is online and try again.");
       }
       const result = await response.json() as { saved?: unknown; error?: unknown };
       if (!response.ok) {
-        throw new Error(typeof result.error === "string" ? result.error : "The app server could not save the R2 recording.");
+        throw new Error("We couldn't save the audio recording. Please try again.");
       }
       if (result.saved !== true) {
-        throw new Error("The app server did not confirm that the R2 recording was saved.");
+        throw new Error("We couldn't confirm that the audio recording was saved. Please try again.");
       }
 
       pendingAudioRecordingRef.current = null;
       setHasPendingAudioRecording(false);
-      setAudioUploadMessage("Audio recording saved to Cloudflare R2. You can download it from History.");
+      setAudioUploadMessage("Audio recording saved. You can download it from History.");
       return true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : "The audio upload failed.";
-      setAudioUploadMessage(`Audio upload failed: ${message}`);
+      setAudioUploadMessage("We couldn't save the audio recording. Please try again.");
       return false;
     } finally {
       setAudioUploadPending(false);
@@ -370,11 +369,11 @@ export default function LivePage() {
 
   async function connectMicrophone() {
     if (!window.isSecureContext) {
-      setStatus("Microphone access requires localhost or a secure HTTPS connection.");
+      setStatus("Microphone access requires a secure browser connection.");
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
-      setStatus("This browser does not support microphone access.");
+      setStatus("Your device does not support microphone access.");
       return;
     }
 
@@ -445,7 +444,7 @@ export default function LivePage() {
             : errorName === "OverconstrainedError"
               ? "The selected microphone is unavailable. Choose the laptop default microphone and try again."
               : errorName === "SecurityError"
-                ? "Microphone access is blocked for this page. Open it on localhost or HTTPS and allow access."
+                ? "Microphone access is blocked for this page. Open Sermon Bridge securely and allow access."
                 : "Could not open the microphone. Check browser permission and the selected audio input.";
       setStatus(message);
     }
@@ -462,7 +461,7 @@ export default function LivePage() {
       return;
     }
     if (saveAudioToR2 && !recordingMimeType) {
-      setStatus("This browser cannot record audio as WebM, so R2 audio saving is unavailable.");
+      setStatus("This browser cannot save the selected audio recording.");
       return;
     }
     const speechProvider = localStorage.getItem("setting-speech-provider") ?? "deepgram";
@@ -472,7 +471,7 @@ export default function LivePage() {
     };
     const Recognition = browserWindow.SpeechRecognition ?? browserWindow.webkitSpeechRecognition;
     if (speechProvider === "browser" && !Recognition) {
-      setStatus("Browser speech recognition is unavailable. Configure a cloud or local engine.");
+      setStatus("Live speech recognition is unavailable on this device.");
       return;
     }
 
@@ -481,11 +480,11 @@ export default function LivePage() {
       try {
         const tokenResponse = await fetch("/api/deepgram/token", { method: "POST" });
         const tokenData = await tokenResponse.json() as { accessToken?: unknown; error?: string };
-        if (!tokenResponse.ok) throw new Error(tokenData.error ?? "Could not authorize Deepgram.");
-        if (typeof tokenData.accessToken !== "string") throw new Error("Deepgram returned an invalid temporary token.");
+        if (!tokenResponse.ok) throw new Error("We couldn't start live transcription. Please try again.");
+        if (typeof tokenData.accessToken !== "string") throw new Error("Live transcription is temporarily unavailable.");
         deepgramAccessToken = tokenData.accessToken;
       } catch (error) {
-        setStatus(error instanceof Error ? error.message : "Could not authorize Deepgram.");
+        setStatus("We couldn't start live transcription. Please try again.");
         return;
       }
     }
@@ -498,7 +497,7 @@ export default function LivePage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ title: "Sunday Service", sourceLanguage: sourceMode, processingMode: "online" }),
         });
-        if (!response.ok) throw new Error("Could not create a local sermon session.");
+        if (!response.ok) throw new Error("Could not start the sermon session.");
         const created = await response.json() as { id: string };
         activeSessionId = created.id;
         sessionIdRef.current = created.id;
@@ -526,7 +525,7 @@ export default function LivePage() {
         channel.close();
         setSessionId(created.id);
       } catch {
-        setStatus("Could not save this sermon session locally");
+        setStatus("We couldn't start the sermon session. Please try again.");
         return;
       }
     }
@@ -535,7 +534,7 @@ export default function LivePage() {
       try {
         startR2AudioRecording(stream, recordingMimeType);
       } catch {
-        setStatus("Could not start the R2 audio recording. Check microphone permissions and try again.");
+        setStatus("We couldn't start the audio recording. Please check microphone access and try again.");
         return;
       }
     }
@@ -545,7 +544,7 @@ export default function LivePage() {
       return;
     }
     if (!Recognition) {
-      setStatus("Browser speech recognition is unavailable. Choose Deepgram or configure a supported browser.");
+      setStatus("Live speech recognition is unavailable on this device.");
       return;
     }
 
@@ -575,7 +574,7 @@ export default function LivePage() {
       }
       setPartial(interim);
     };
-    recognition.onerror = (event) => setStatus(event.error ? `Speech recognition error: ${event.error}` : "Speech recognition error");
+    recognition.onerror = () => setStatus("We couldn't recognize speech. Please check your microphone and try again.");
     recognition.onend = () => {
       if (shouldListenRef.current) {
         try { recognition.start(); } catch { /* The recognition engine can already be active. */ }
@@ -589,7 +588,7 @@ export default function LivePage() {
       setListening(true);
       setStatus("Listening");
     } catch {
-      setStatus("Could not start speech recognition");
+      setStatus("We couldn't start speech recognition. Please try again.");
       shouldListenRef.current = false;
       recognitionRef.current = null;
     }
@@ -635,7 +634,7 @@ export default function LivePage() {
         const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"]
           .find((type) => MediaRecorder.isTypeSupported(type));
         if (!mimeType) {
-          setStatus("This browser cannot stream a supported microphone format to Deepgram.");
+          setStatus("This device cannot provide a supported audio format.");
           socket.close();
           return;
         }
@@ -649,16 +648,16 @@ export default function LivePage() {
               const audio = await event.data.arrayBuffer();
               if (socket.readyState === WebSocket.OPEN) socket.send(audio);
             } catch {
-              setStatus("Microphone audio could not be sent to Deepgram.");
+              setStatus("Microphone audio could not be transmitted. Please reconnect.");
             }
           };
           recorder.onerror = () => setStatus("Microphone recording failed.");
           recorder.start(250);
           if (r2AudioRecorderRef.current?.state === "paused") r2AudioRecorderRef.current.resume();
           setListening(true);
-          setStatus("Listening with Deepgram");
+          setStatus("Listening");
         } catch {
-          setStatus("Could not start microphone recording.");
+          setStatus("We couldn't start microphone recording.");
           socket.close();
         }
       };
@@ -751,10 +750,10 @@ export default function LivePage() {
             };
           }
         } catch {
-          setStatus("Could not read the Deepgram transcription response.");
+          setStatus("We couldn't understand the live transcription response.");
         }
       };
-      socket.onerror = () => setStatus("Deepgram connection error. Check your connection and API key.");
+      socket.onerror = () => setStatus("Live transcription connection interrupted. Check your internet connection.");
       socket.onclose = () => {
         const recorder = deepgramRecorderRef.current;
         if (recorder && recorder.state !== "inactive") recorder.stop();
@@ -773,7 +772,7 @@ export default function LivePage() {
         }
       };
     } catch {
-      setStatus("Could not open a Deepgram connection.");
+      setStatus("We couldn't start live transcription. Please try again.");
     }
   }
 
@@ -823,7 +822,7 @@ export default function LivePage() {
       if (!saved.ok) throw new Error("Transcript could not be saved.");
     });
     const trackedSave = savedPromise.catch(() => {
-      setStatus("A transcript segment could not be saved; check local database");
+      setStatus("We couldn't save a transcript segment. Please try again.");
     });
     pendingSegmentSavesRef.current = Promise.all([
       pendingSegmentSavesRef.current,
@@ -889,7 +888,7 @@ export default function LivePage() {
         const result = await response.json() as { translatedText?: unknown; error?: string };
         if (!response.ok) {
           markTranslationFailed();
-          setStatus(result.error ?? "Translation provider is unavailable");
+          setStatus("The translation service is temporarily unavailable.");
           return;
         }
         if (typeof result.translatedText !== "string" || !result.translatedText) {
@@ -946,7 +945,7 @@ export default function LivePage() {
     if (bibleTranslationsRef.current.length === 0) {
       const response = await fetch("/api/bible/translations");
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Could not load Bible translations.");
+      if (!response.ok) throw new Error("We couldn't load the Bible translations.");
       bibleTranslationsRef.current = data.translations ?? [];
     }
 
@@ -1007,7 +1006,7 @@ export default function LivePage() {
       const searchScriptures = async (query: string) => {
         const response = await fetch(`/api/bible/search?q=${encodeURIComponent(query)}&version=${encodeURIComponent(bibleVersion)}&includeQuotations=false`);
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error ?? "Bible reference lookup failed.");
+        if (!response.ok) throw new Error("We couldn't find that Bible passage.");
         return result;
       };
       const recentData = await searchScriptures(latestText);
@@ -1072,8 +1071,8 @@ export default function LivePage() {
       if (requestSequence === scriptureDetectionSequenceRef.current) {
         const spokenVersion = detectSpokenBibleVersion(text) ?? spokenBibleVersionRef.current;
         setStatus(spokenVersion
-          ? `Could not retrieve the spoken ${spokenVersion} passage`
-          : "Bible reference lookup unavailable");
+          ? `We couldn't find the spoken ${spokenVersion} passage.`
+          : "We couldn't find that Bible passage. Please try again.");
       }
     }
   }
@@ -1164,7 +1163,7 @@ export default function LivePage() {
         setHasPendingAudioRecording(true);
         audioSaved = await uploadPendingAudioRecording();
       } catch (error) {
-        setAudioUploadMessage(`Audio recording could not be completed: ${error instanceof Error ? error.message : "unknown recording error"}`);
+        setAudioUploadMessage("We couldn't complete the audio recording. Please try again.");
       }
     }
     if (activeSessionId !== null) {
@@ -1181,13 +1180,13 @@ export default function LivePage() {
         channel.postMessage({ type: "session-stop", payload: activeSessionId });
         channel.close();
       } catch {
-        setStatus("Stopped, but the session could not be marked complete locally");
+        setStatus("The service stopped, but your session summary could not be completed. Please try again.");
         return;
       }
 
     }
     setStatus(audioSaved
-      ? "Service stopped; audio saved to Cloudflare R2."
+      ? "Service stopped; your audio recording was saved."
       : pendingAudioRecordingRef.current
         ? "Service stopped; the audio upload can be retried below."
         : "Service stopped");
@@ -1425,7 +1424,7 @@ export default function LivePage() {
                 onChange={(event) => setSaveAudioToR2(event.target.checked)}
                 className="mt-0.5 accent-emerald-700 disabled:opacity-50"
               />
-              <span>Save sermon audio to Cloudflare R2</span>
+              <span>Save sermon audio</span>
             </label>
             <p className="mt-1 pl-5 text-[11px] leading-5 text-slate-500">
               {r2Configured === true

@@ -16,9 +16,7 @@ type MediaItem = {
 const directUploadThresholdBytes = 4 * 1024 * 1024;
 
 function getErrorMessage(body: unknown, fallback: string) {
-  if (body && typeof body === "object" && "error" in body && typeof body.error === "string") {
-    return body.error;
-  }
+  void body;
   return fallback;
 }
 
@@ -28,8 +26,8 @@ async function readJsonBody(response: Response, fallback: string): Promise<unkno
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    if (!response.ok) throw new Error(`${fallback} (HTTP ${response.status}).`);
-    throw new Error("The server returned an invalid response.");
+    if (!response.ok) throw new Error(fallback);
+    throw new Error("We couldn't prepare this file. Please try again.");
   }
 }
 
@@ -81,7 +79,7 @@ export function MediaLibrary() {
     const body = await readJsonBody(response, "Could not load the media library.");
     if (!response.ok) throw new Error(getErrorMessage(body, "Could not load the media library."));
     if (!body || typeof body !== "object" || !("media" in body) || !Array.isArray(body.media)) {
-      throw new Error("The media library response was invalid.");
+      throw new Error("We couldn't load the media library. Please try again.");
     }
     return body.media as MediaItem[];
   }, []);
@@ -96,7 +94,7 @@ export function MediaLibrary() {
       if (active) setMedia(items);
     }).catch((loadError: unknown) => {
       console.error("Could not load the platform media library.", loadError);
-      if (active) setError(loadError instanceof Error ? loadError.message : "Could not load media.");
+      if (active) setError("We couldn't load the media library. Please try again.");
     }).finally(() => {
       if (active) setLoading(false);
     });
@@ -137,7 +135,7 @@ export function MediaLibrary() {
           !("uploadUrl" in initBody) ||
           typeof initBody.uploadUrl !== "string"
         ) {
-          throw new Error("The server returned an invalid upload link.");
+          throw new Error("We couldn't prepare this file for upload. Please try again.");
         }
 
         let uploadResponse: Response;
@@ -148,11 +146,11 @@ export function MediaLibrary() {
             body: selectedFile,
           });
         } catch {
-          throw new Error("Could not upload directly to R2. Check that the bucket CORS policy allows PUT requests from this app.");
+          throw new Error("We couldn't upload this file. Please check your connection and try again.");
         }
         if (!uploadResponse.ok) {
-          const detail = (await uploadResponse.text()).slice(0, 200);
-          throw new Error(`Cloudflare R2 rejected the upload (HTTP ${uploadResponse.status}). ${detail}`);
+          await uploadResponse.text();
+          throw new Error("We couldn't upload this file. Please try again.");
         }
 
         const completeResponse = await fetch(`/api/media/${encodeURIComponent(initBody.id)}/complete`, {
@@ -174,7 +172,7 @@ export function MediaLibrary() {
       setNotice("Media uploaded. It is now available to project.");
     } catch (uploadError) {
       console.error("Could not upload platform media.", uploadError);
-      setError(uploadError instanceof Error ? uploadError.message : "The media upload failed.");
+      setError("We couldn't upload the media. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -198,7 +196,7 @@ export function MediaLibrary() {
       setNotice("Media item deleted.");
     } catch (deleteError) {
       console.error("Could not delete platform media.", deleteError);
-      setError(deleteError instanceof Error ? deleteError.message : "Could not delete the media item.");
+      setError("We couldn't delete the media item. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -249,7 +247,7 @@ export function MediaLibrary() {
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <h3 className="text-sm font-semibold text-slate-900">Upload media</h3>
         <p className="mt-1 text-xs leading-5 text-slate-500">
-          JPEG, PNG, WebP, GIF, MP4, WebM, or MOV. Maximum file size: 250 MB.
+          JPEG, PNG, WebP, GIF, MP4, browser video, or MOV. Maximum file size: 250 MB.
         </p>
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
           <input

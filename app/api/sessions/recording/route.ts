@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Sermon session was not found." }, { status: 404 });
   }
   if (!isR2Configured()) {
-    return NextResponse.json({ error: "R2 is not configured on the server." }, { status: 503 });
+    return NextResponse.json({ error: "Audio recording storage is not available." }, { status: 503 });
   }
 
   const contentLength = request.headers.get("content-length");
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof RecordingTooLargeError) {
       return NextResponse.json({ error: "The recording exceeds the 250 MB upload limit." }, { status: 413 });
     }
-    return NextResponse.json({ error: error instanceof Error ? error.message : "The audio recording could not be read." }, { status: 400 });
+    return NextResponse.json({ error: "The audio recording could not be read. Please try again." }, { status: 400 });
   }
 
   try {
@@ -109,11 +109,11 @@ export async function POST(request: NextRequest) {
     if (error instanceof S3ServiceException &&
       (error.name === "AccessDenied" || error.$metadata.httpStatusCode === 403)) {
       return NextResponse.json({
-        error: "R2 denied this upload. Create an Object Read & Write token scoped to the exact bucket named by R2_BUCKET_NAME, then update the R2 keys on the server.",
+        error: "We couldn't save the audio recording. Please check the storage settings.",
       }, { status: 403 });
     }
     return NextResponse.json({
-      error: "The app server could not upload the recording to R2. Check the R2 token, bucket, and endpoint.",
+      error: "We couldn't save the audio recording. Please try again.",
     }, { status: 502 });
   }
 }
@@ -138,7 +138,7 @@ export async function GET(request: NextRequest) {
   const sessionId = getSessionId(request);
   if (!sessionId) return NextResponse.json({ error: "A valid session id is required." }, { status: 400 });
   if (!await sessionExists(sessionId)) return NextResponse.json({ error: "Sermon session was not found." }, { status: 404 });
-  if (!isR2Configured()) return NextResponse.json({ error: "R2 is not configured on the server." }, { status: 503 });
+  if (!isR2Configured()) return NextResponse.json({ error: "Audio recording storage is not available." }, { status: 503 });
 
   try {
     const { client, bucket } = getR2Storage();
@@ -156,9 +156,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(downloadUrl);
   } catch (error) {
     if (isR2ObjectNotFound(error)) {
-      return NextResponse.json({ error: "No R2 audio recording was found for this sermon." }, { status: 404 });
+      return NextResponse.json({ error: "No audio recording was found for this sermon." }, { status: 404 });
     }
     console.error("Could not prepare an R2 sermon recording download.", error);
-    return NextResponse.json({ error: "Could not prepare the R2 audio download. Check the R2 token and bucket settings." }, { status: 502 });
+    return NextResponse.json({ error: "We couldn't prepare the audio recording. Please try again." }, { status: 502 });
   }
 }

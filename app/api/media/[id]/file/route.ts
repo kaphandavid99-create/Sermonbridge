@@ -25,7 +25,7 @@ export async function HEAD(_request: Request, context: RouteContext) {
   await connection();
   const media = await loadMedia(context);
   if (!media) return Response.json({ error: "Media item was not found." }, { status: 404 });
-  if (!isR2Configured()) return Response.json({ error: "Cloudflare R2 is not configured." }, { status: 503 });
+  if (!isR2Configured()) return Response.json({ error: "Media storage is not available." }, { status: 503 });
 
   try {
     const { client, bucket } = getR2Storage();
@@ -49,7 +49,7 @@ export async function GET(request: Request, context: RouteContext) {
   await connection();
   const media = await loadMedia(context);
   if (!media) return Response.json({ error: "Media item was not found." }, { status: 404 });
-  if (!isR2Configured()) return Response.json({ error: "Cloudflare R2 is not configured." }, { status: 503 });
+  if (!isR2Configured()) return Response.json({ error: "Media storage is not available." }, { status: 503 });
 
   try {
     const { client, bucket } = getR2Storage();

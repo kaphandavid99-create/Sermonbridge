@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
       const translations = await getRemoteBibleTranslations();
       const translation = translations.find((item) => item.value === requestedVersion);
       if (!translation) {
-        return NextResponse.json({ error: "The requested API.Bible translation is not available." }, { status: 404 });
+        return NextResponse.json({ error: "The requested Bible translation is not available." }, { status: 404 });
       }
 
       if (references.length > 0) {
@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
       });
     } catch (error) {
       if (error instanceof BibleApiError) {
-        return NextResponse.json({ error: error.message }, { status: 502 });
+        return NextResponse.json({ error: "Additional Bible texts are temporarily unavailable." }, { status: 502 });
       }
       throw error;
     }

@@ -302,7 +302,7 @@ export default function ProjectorPage() {
         error?: string;
         matches?: unknown[];
       };
-      if (!response.ok) throw new Error(data.error ?? "Could not load the next scripture verse.");
+      if (!response.ok) throw new Error("We couldn't open the next Bible passage.");
       const match = data.matches?.find((candidate) =>
         isScripture(candidate) && candidate.verses.some((verse) => verse.verse_number === verseNumber + 1),
       );
@@ -554,14 +554,11 @@ export default function ProjectorPage() {
           .then(async (response) => {
             const result: unknown = await response.json();
             if (!response.ok) {
-              const message = result && typeof result === "object" && "error" in result && typeof result.error === "string"
-                ? result.error
-                : "Could not load the selected media.";
-              throw new Error(message);
+              throw new Error("We couldn't display the selected media.");
             }
             const playback = result && typeof result === "object" ? { ...result, id: mediaId } : null;
             if (!isProjectedMedia(playback)) {
-              throw new Error("The media playback response was invalid.");
+              throw new Error("We couldn't prepare this media for playback.");
             }
             if (requestId === mediaRequestRef.current) {
               setIsVideoMuted(false);
@@ -575,7 +572,7 @@ export default function ProjectorPage() {
             if (requestId !== mediaRequestRef.current) return;
             console.error("Could not project the selected media.", error);
             setProjectedMedia(null);
-            setMediaProjectionError(error instanceof Error ? error.message : "Could not load the selected media.");
+            setMediaProjectionError("We couldn't display the selected media. Please try again.");
           });
       }
       if (event.data?.type === "media-repeat" &&

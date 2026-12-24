@@ -37,9 +37,9 @@ export default function MonitoringPage() {
     <AppShell>
       <ScrollReveal className="grid grid-cols-1 gap-4 min-[520px]:grid-cols-2 xl:grid-cols-3 sm:gap-5">
         {([
-          { label: "Sermon database", value: status?.database ?? "Checking", Icon: Database },
+          { label: "Sermon history", value: status?.database === "available" ? "Ready" : status?.database ?? "Checking", Icon: Database },
           { label: "Internet", value: online ? "Online" : "Offline", Icon: Wifi },
-          { label: "Speech engine", value: providers?.deepgram ? "Deepgram configured" : "Browser / not configured", Icon: Radio },
+          { label: "Speech recognition", value: providers?.deepgram ? "Live transcription ready" : "Built-in recognition", Icon: Radio },
         ]).map(({ label, value, Icon }) => (
           <div key={label} className="rounded-xl border border-slate-200 bg-white p-5">
             <div className="flex items-center justify-between"><span className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">{label}</span><Icon className="h-4 w-4 text-slate-400" /></div>
@@ -52,7 +52,7 @@ export default function MonitoringPage() {
         <div className="mt-5 grid grid-cols-1 gap-3 min-[520px]:grid-cols-3 sm:gap-4">
           <div className="rounded-lg bg-slate-50 p-4"><p className="text-xs text-slate-400">Bible books</p><p className="mt-2 text-xl font-semibold">{status?.bookCount ?? "—"}</p></div>
           <div className="rounded-lg bg-slate-50 p-4"><p className="text-xs text-slate-400">Installed verse texts</p><p className="mt-2 text-xl font-semibold">{status?.verseCount ?? "—"}</p></div>
-          <div className="rounded-lg bg-slate-50 p-4"><p className="text-xs text-slate-400">Database size</p><p className="mt-2 text-xl font-semibold">{status?.databaseBytes ? `${Math.round(Number(status.databaseBytes) / 1024)} KB` : "—"}</p></div>
+          <div className="rounded-lg bg-slate-50 p-4"><p className="text-xs text-slate-400">Service status</p><p className="mt-2 text-xl font-semibold">{status?.database && !String(status.database).includes("unavailable") ? "Ready" : "Checking"}</p></div>
         </div>
       </ScrollReveal>
     </AppShell>

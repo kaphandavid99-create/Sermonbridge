@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
+    return NextResponse.json({ error: "Please check the information and try again." }, { status: 400 });
   }
   const title = typeof body.title === "string" ? body.title.trim().slice(0, 160) : "Untitled service";
   const preacherName = typeof body.preacherName === "string" ? body.preacherName.trim().slice(0, 120) : null;
@@ -105,7 +105,7 @@ export async function PATCH(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
+    return NextResponse.json({ error: "Please check the information and try again." }, { status: 400 });
   }
   if (typeof body.id !== "string" || !uuidPattern.test(body.id) || body.action !== "finish") {
     return NextResponse.json({ error: "A valid session id and finish action are required." }, { status: 400 });

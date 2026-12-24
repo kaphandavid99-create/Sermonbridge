@@ -76,7 +76,7 @@ export async function GET() {
     });
   } catch (error) {
     if (error instanceof BibleApiError) {
-      return NextResponse.json({ error: error.message }, { status: 502 });
+      return NextResponse.json({ error: "Additional Bible texts are temporarily unavailable." }, { status: 502 });
     }
     throw error;
   }

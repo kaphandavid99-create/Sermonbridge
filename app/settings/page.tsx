@@ -94,7 +94,7 @@ export default function SettingsPage() {
     setR2StatusUnavailable(false);
     try {
       const response = await fetch("/api/storage/status", { cache: "no-store" });
-      if (!response.ok) throw new Error("Could not check the Cloudflare R2 connection.");
+      if (!response.ok) throw new Error("Could not check audio recording availability.");
       const data: unknown = await response.json();
       if (
         !data ||
@@ -104,7 +104,7 @@ export default function SettingsPage() {
         !("reachable" in data) ||
         typeof data.reachable !== "boolean"
       ) {
-        throw new Error("The Cloudflare R2 status response was invalid.");
+        throw new Error("The audio recording status could not be read.");
       }
       setR2Status({ configured: data.configured, reachable: data.reachable });
     } catch (error) {
@@ -174,8 +174,8 @@ export default function SettingsPage() {
             <label className="text-xs font-semibold text-slate-600">Church name<input value={churchName} onChange={(event) => setChurchName(event.target.value)} className="mt-2 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal" /></label>
             <label className="text-xs font-semibold text-slate-600">Default translation target<select value={defaultLanguage} onChange={(event) => setDefaultLanguage(event.target.value)} className="mt-2 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal"><option>French</option><option>English</option><option>Automatic</option></select></label>
             <label className="text-xs font-semibold text-slate-600">Default Bible version<select value={bibleVersion} onChange={(event) => setBibleVersion(event.target.value)} className="mt-2 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal">{bibleTranslations.map((translation) => <option key={translation.value ?? translation.abbreviation} value={translation.value ?? translation.abbreviation}>{translation.name} ({translation.abbreviation})</option>)}</select></label>
-            <label className="text-xs font-semibold text-slate-600">Translation provider<select value={translationProvider} onChange={(event) => setTranslationProvider(event.target.value)} className="mt-2 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal"><option value="deepl">DeepL</option><option value="google">Google Cloud Translation</option></select></label>
-            <label className="text-xs font-semibold text-slate-600">Speech recognition<select value={speechProvider} onChange={(event) => setSpeechProvider(event.target.value)} className="mt-2 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal"><option value="deepgram">Deepgram</option><option value="browser">Browser speech recognition</option></select></label>
+            <label className="text-xs font-semibold text-slate-600">Translation service<select value={translationProvider} onChange={(event) => setTranslationProvider(event.target.value)} className="mt-2 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal"><option value="deepl">Primary translation</option><option value="google">Alternative translation</option></select></label>
+            <label className="text-xs font-semibold text-slate-600">Speech recognition<select value={speechProvider} onChange={(event) => setSpeechProvider(event.target.value)} className="mt-2 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal"><option value="deepgram">Live transcription</option><option value="browser">Built-in recognition</option></select></label>
             <label className="flex items-end gap-3 pb-2 text-xs font-semibold text-slate-600"><input type="checkbox" checked={autoProject} onChange={(event) => setAutoProject(event.target.checked)} /> Automatically project confirmed references</label>
           </div>
         </section>
@@ -185,7 +185,7 @@ export default function SettingsPage() {
           <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2 className="text-sm font-semibold">Projector design</h2>
-              <p className="mt-1 text-xs text-slate-500">Choose one of 15 animated 3D designs for sermon text and scripture.</p>
+              <p className="mt-1 text-xs text-slate-500">Choose a visual style for sermon text and scripture.</p>
             </div>
             <p className="text-[11px] text-slate-400">Applied when you save settings</p>
           </div>
@@ -332,15 +332,15 @@ export default function SettingsPage() {
         {settingsError && <p role="alert" className="text-sm text-red-700">{settingsError}</p>}
         <ScrollReveal>
         <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
-          <h2 className="text-sm font-semibold">Cloud configuration</h2>
-          <p className="mt-2 text-xs text-slate-500">Credentials are intentionally not stored in this page or exposed to the browser. Set server environment variables on the host.</p>
+          <h2 className="text-sm font-semibold">Connected features</h2>
+          <p className="mt-2 text-xs text-slate-500">Review whether Sermon Bridge services are available for your workspace.</p>
           <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
             {([
-              ["DeepL translation", serviceStatus.providers?.deepl],
-              ["Google translation", serviceStatus.providers?.googleTranslate],
-              ["Deepgram transcription", serviceStatus.providers?.deepgram],
-              ["API.Bible scriptures", serviceStatus.providers?.bibleApi],
-              ["Sermon database", serviceStatus.database?.startsWith("Neon")],
+              ["Translation", serviceStatus.providers?.deepl],
+              ["Alternate translation", serviceStatus.providers?.googleTranslate],
+              ["Live transcription", serviceStatus.providers?.deepgram],
+              ["Additional Bible texts", serviceStatus.providers?.bibleApi],
+              ["Sermon history", Boolean(serviceStatus.database && !String(serviceStatus.database).includes("unavailable"))],
             ] as const).map(([label, ready]) => (
               <div key={label} className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5 text-xs">
                 <span className="font-medium text-slate-700">{label}</span>
@@ -350,8 +350,8 @@ export default function SettingsPage() {
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5 text-xs">
             <div>
-              <span className="font-medium text-slate-700">Cloudflare R2 storage</span>
-              <p className="mt-1 text-[11px] text-slate-500">Bucket access; direct uploads also require matching CORS</p>
+              <span className="font-medium text-slate-700">Audio storage</span>
+              <p className="mt-1 text-[11px] text-slate-500">Availability of saved sermon recordings</p>
             </div>
             <div className="flex items-center gap-3">
               <span role="status" aria-live="polite" className={r2ConnectionClass}>{r2ConnectionLabel}</span>
@@ -365,8 +365,8 @@ export default function SettingsPage() {
               </button>
             </div>
           </div>
-          {typeof serviceStatus.pendingSync === "number" && serviceStatus.pendingSync > 0 && <p className="mt-3 text-xs text-amber-700">{serviceStatus.pendingSync} offline change(s) waiting to sync to Neon.</p>}
-          <p className="mt-3 text-xs leading-5 text-slate-500">Sermon records use Neon when connected and queue locally in SQLite while offline. Bible text stays on this device.</p>
+          {typeof serviceStatus.pendingSync === "number" && serviceStatus.pendingSync > 0 && <p className="mt-3 text-xs text-amber-700">{serviceStatus.pendingSync} offline {serviceStatus.pendingSync === 1 ? "change is" : "changes are"} waiting to synchronize.</p>}
+          <p className="mt-3 text-xs leading-5 text-slate-500">Sermon records are saved for later use and remain available when your internet connection is interrupted. Bible text stays on this device.</p>
         </section>
         </ScrollReveal>
         <ScrollReveal className="flex justify-end"><button onClick={save} className="flex h-10 items-center gap-2 rounded-lg bg-[#17352b] px-5 text-xs font-semibold text-white transition hover:bg-[#244b3b]"><Save className="h-4 w-4" /> {saved ? "Saved" : "Save settings"}</button></ScrollReveal>
