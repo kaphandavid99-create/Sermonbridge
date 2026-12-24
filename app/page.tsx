@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { AppShell } from "./components/app-shell";
 import { HeroBackground } from "./components/hero-background";
-import { GoldenTypographyAnimation } from "./components/golden-typography-animation";
 import { ScrollReveal } from "./components/scroll-reveal";
 
 type DashboardSession = {
@@ -184,22 +183,21 @@ export default function Home() {
         <ScrollReveal>
         <section className="relative isolate overflow-hidden rounded-[26px] bg-[#f7f5ea] px-4 py-6 text-[#26392e] shadow-[0_22px_55px_rgba(27,45,36,0.12)] sm:px-9 sm:py-9 lg:px-12 lg:py-11">
           <HeroBackground />
-          <GoldenTypographyAnimation />
           <div className="relative z-30 grid items-center gap-9 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] lg:gap-12">
             <div className="max-w-[620px]">
-              <h2 className="editorial-heading text-[clamp(2rem,7.8vw,3rem)] leading-[1.08] text-[#26392e] sm:text-[48px] lg:text-[54px]">
+              <h2 className="editorial-heading [text-shadow:0_2px_5px_rgba(0,0,0,0.75)] text-[clamp(2rem,7.8vw,3rem)] leading-[1.08] text-white sm:text-[48px] lg:text-[54px]">
                 A clearer word.
                 <br />
-                <span className="text-[#9b7d4a]">In every language.</span>
+                <span className="text-[#f0d99e]">In every language.</span>
               </h2>
-              <p className="mt-4 max-w-[480px] text-[13px] leading-6 text-[#516055] sm:text-sm sm:leading-7">
+              <p className="mt-4 max-w-[480px] text-[13px] leading-6 text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.9)] sm:text-sm sm:leading-7">
                 The tools behind a more connected service let you listen, translate, and bring scripture to the screen from one calm workspace.
               </p>
               <div className="mt-7 flex flex-col gap-3 min-[480px]:flex-row">
                 <Link href="/live" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#e1c98f] px-5 text-xs font-bold text-[#1a3529] transition hover:bg-[#ecd8a5]">
                   <Mic className="h-4 w-4" /> Start a live service
                 </Link>
-                <Link href="/bible" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#26392e]/25 bg-white/35 px-5 text-xs font-semibold text-[#26392e] transition hover:bg-white/70">
+                <Link href="/bible" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-white/[0.45] bg-black/25 px-5 text-xs font-semibold text-white transition hover:bg-black/40">
                   <BookOpen className="h-4 w-4" /> Explore the Bible
                 </Link>
               </div>

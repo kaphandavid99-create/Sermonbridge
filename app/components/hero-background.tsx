@@ -48,8 +48,6 @@ export function HeroBackground() {
           />
         </motion.div>
       </AnimatePresence>
-      <div className="absolute inset-0 bg-gradient-to-r from-[#f7f5ea]/95 via-[#f7f5ea]/82 to-[#f7f5ea]/42" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_76%_48%,rgba(196,174,124,0.16),transparent_38%)]" />
     </div>
   );
 }

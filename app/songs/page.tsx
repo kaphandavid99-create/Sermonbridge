@@ -249,7 +249,7 @@ export default function SongsPage() {
     <AppShell>
       <div className="mx-auto w-full max-w-[1500px] space-y-6">
         <ScrollReveal>
-          <section className="relative min-h-[300px] overflow-hidden rounded-2xl bg-[#f7f5ea] text-[#26392e] shadow-xl sm:min-h-[340px]">
+          <section className="relative min-h-[300px] overflow-hidden rounded-2xl bg-[#10251e] text-white shadow-xl sm:min-h-[340px]">
             <Image
               src="/song-music-hero.jpg"
               alt="Musician playing a guitar"
@@ -259,16 +259,15 @@ export default function SongsPage() {
               className="object-cover object-center"
               priority
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#f7f5ea]/95 via-[#f7f5ea]/82 to-[#f7f5ea]/42" />
             <div className="relative flex min-h-[300px] flex-col justify-end gap-7 px-5 py-8 sm:min-h-[340px] sm:px-8 sm:py-10 xl:flex-row xl:items-end xl:justify-between xl:gap-10 xl:px-10 xl:py-9">
               <div className="max-w-3xl">
-                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#9b7d4a]">Worship presentation</p>
-                <h1 className="mt-3 text-3xl font-semibold sm:text-5xl xl:text-6xl">Song Lyrics Studio</h1>
-                <p className="mt-3 max-w-2xl text-sm leading-6 text-[#516055] sm:text-base sm:leading-7">
+                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#f0d99e] [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]">Worship presentation</p>
+                <h1 className="mt-3 text-3xl font-semibold [text-shadow:0_2px_5px_rgba(0,0,0,0.75)] sm:text-5xl xl:text-6xl">Song Lyrics Studio</h1>
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.9)] sm:text-base sm:leading-7">
                   Create, organize, preview, and present choir lyrics so every verse and chorus is easy for the congregation to follow.
                 </p>
               </div>
-              <button type="button" onClick={resetEditor} className="flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-[#26392e]/25 bg-white/50 px-5 text-sm font-semibold text-[#26392e] transition hover:bg-white/80 sm:w-auto sm:self-start xl:self-auto">
+              <button type="button" onClick={resetEditor} className="flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-white/40 bg-black/25 px-5 text-sm font-semibold text-white transition hover:bg-black/40 sm:w-auto sm:self-start xl:self-auto">
                 <Plus className="h-4 w-4" /> Create a song
               </button>
             </div>
