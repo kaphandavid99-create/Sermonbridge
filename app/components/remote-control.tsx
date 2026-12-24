@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { createClient, type PubSubClient } from "@ably/pubsub-device";
 import { io, type Socket } from "socket.io-client";
 import QRCode from "qrcode";
@@ -11,6 +12,7 @@ import {
   Mic,
   MicOff,
   PhoneOff,
+  Play,
   QrCode,
   Smartphone,
   Unplug,
@@ -1035,7 +1037,19 @@ export function RemoteControl() {
             className="flex items-center gap-1 rounded-full border border-[var(--app-border)] bg-[var(--app-surface)] p-1 text-[10px] font-semibold text-[var(--app-muted)]"
           >
             <span className={`ml-2 h-2 w-2 rounded-full ${mobileStatus === "Connected" ? "bg-green-600" : "bg-amber-500"}`} />
-            <span className="max-w-[92px] truncate">{mobileStatus}</span>
+            {mobileStatus === "Connected" ? (
+              <Link
+                href="/live"
+                aria-label="Open Live Sermon on this phone"
+                title="Start a live sermon on this phone"
+                className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-[#17352b] hover:bg-[var(--app-surface-muted)]"
+              >
+                <Play className="h-3.5 w-3.5" />
+                <span className="hidden min-[400px]:inline">Live</span>
+              </Link>
+            ) : (
+              <span className="max-w-[92px] truncate">{mobileStatus}</span>
+            )}
             {mobileStatus === "Connected" && (
               <>
                 <button type="button" onClick={toggleMute} disabled={!micActive} aria-label={micMuted ? "Unmute microphone" : "Mute microphone"} className="grid h-8 w-8 place-items-center rounded-full">

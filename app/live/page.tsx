@@ -451,9 +451,12 @@ export default function LivePage() {
   }
 
   async function startListening() {
-    if (!stream) {
-      setStatus("Connect a microphone first");
-      return;
+    let activeStream = streamRef.current;
+    if (!activeStream) {
+      setStatus("Connecting microphone...");
+      await connectMicrophone();
+      activeStream = streamRef.current;
+      if (!activeStream) return;
     }
     const recordingMimeType = saveAudioToR2 ? webmAudioMimeType() : null;
     if (saveAudioToR2 && r2Configured !== true) {
@@ -532,7 +535,7 @@ export default function LivePage() {
 
     if (saveAudioToR2 && recordingMimeType && !r2AudioRecorderRef.current) {
       try {
-        startR2AudioRecording(stream, recordingMimeType);
+        startR2AudioRecording(activeStream, recordingMimeType);
       } catch {
         setStatus("We couldn't start the audio recording. Please check microphone access and try again.");
         return;
@@ -540,7 +543,7 @@ export default function LivePage() {
     }
 
     if (speechProvider === "deepgram" && deepgramAccessToken) {
-      startDeepgramStream(deepgramAccessToken);
+      startDeepgramStream(deepgramAccessToken, activeStream);
       return;
     }
     if (!Recognition) {
@@ -594,12 +597,7 @@ export default function LivePage() {
     }
   }
 
-  function startDeepgramStream(accessToken: string) {
-    if (!stream) {
-      setStatus("Connect a microphone first");
-      return;
-    }
-
+  function startDeepgramStream(accessToken: string, audioStream: MediaStream) {
     const url = new URL("wss://api.deepgram.com/v1/listen");
     url.searchParams.set("model", "nova-3");
     url.searchParams.set("language", sourceMode === "fr" ? "fr" : sourceMode === "en" ? "en-US" : "multi");
@@ -640,7 +638,7 @@ export default function LivePage() {
         }
 
         try {
-          const recorder = new MediaRecorder(stream, { mimeType });
+          const recorder = new MediaRecorder(audioStream, { mimeType });
           deepgramRecorderRef.current = recorder;
           recorder.ondataavailable = async (event) => {
             if (event.data.size === 0 || socket.readyState !== WebSocket.OPEN) return;
@@ -767,7 +765,7 @@ export default function LivePage() {
           }
           reconnectTimerRef.current = window.setTimeout(() => {
             reconnectTimerRef.current = null;
-            if (shouldListenRef.current) startDeepgramStream(accessToken);
+            if (shouldListenRef.current) startDeepgramStream(accessToken, audioStream);
           }, 900);
         }
       };
@@ -1399,19 +1397,19 @@ export default function LivePage() {
               ))}
             </select>
             <button onClick={connectMicrophone} disabled={listening || sessionId !== null} className="mt-3 h-9 w-full rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 disabled:opacity-50">
-              {listening ? "Microphone in use" : stream ? "Reconnect microphone" : "Connect laptop microphone"}
+              {listening ? "Microphone in use" : stream ? "Reconnect microphone" : "Connect microphone"}
             </button>
             <p className="mt-2 text-[11px] leading-5 text-slate-500">
               {laptopMicrophone && deviceId === laptopMicrophone.deviceId
-                ? "The laptop microphone is the default. Other connected microphones are available in this list."
-                : "Allow microphone access to show device names. Choose the laptop microphone once to remember it as the default."}
+                ? "The built-in microphone is selected by default. Other connected microphones are available in this list."
+                : "Tap Start to allow microphone access and begin listening. You can choose another input from this list."}
             </p>
             <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${Math.min(100, level)}%` }} /></div>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-5">
             <span className="text-xs font-semibold">Service controls</span>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <button onClick={startListening} disabled={listening || audioUploadPending || hasPendingAudioRecording} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#17352b] text-xs font-semibold text-white transition hover:bg-[#244b3b] disabled:opacity-50"><Play className="h-3.5 w-3.5" /> Start</button>
+              <button onClick={startListening} aria-label="Start live sermon and translation" disabled={listening || audioUploadPending || hasPendingAudioRecording} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#17352b] text-xs font-semibold text-white transition hover:bg-[#244b3b] disabled:opacity-50"><Play className="h-3.5 w-3.5" /> Start</button>
               <button onClick={pauseListening} disabled={!listening} className="flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 text-xs font-semibold disabled:opacity-50"><Pause className="h-3.5 w-3.5" /> Pause</button>
               <button onClick={stopListening} disabled={audioUploadPending} className="flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 text-xs font-semibold disabled:opacity-50"><Square className="h-3.5 w-3.5" /> Stop</button>
               <button onClick={clearTranscript} className="flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 text-xs font-semibold"><RotateCcw className="h-3.5 w-3.5" /> Clear</button>

@@ -101,7 +101,7 @@ The projector route has no dashboard controls, so the audience display never sho
 
 ## QR phone remote control
 
-Phone pairing is available only on the online deployment. Open the deployed Sermon Bridge URL on the PC, choose **Connect Phone**, scan its QR code with the phone, then approve the phone on the PC. Local development intentionally hides phone controls and does not reconnect saved local phone sessions.
+Phone pairing is available only on the online deployment. Open the deployed Sermon Bridge URL on the PC, choose **Connect Phone**, scan its QR code with the phone, then approve the phone on the PC. Once connected, tap the **Live** shortcut on the phone, then tap **Start** and allow microphone access when prompted. The phone captures and translates the sermon, then sends the live projection to the connected PC. Keep the PC projector output open. Local development intentionally hides phone controls and does not reconnect saved local phone sessions.
 
 ### Vercel setup
 
