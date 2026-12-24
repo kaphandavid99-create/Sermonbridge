@@ -181,6 +181,7 @@ export default function ProjectorPage() {
   const feedRef = useRef<HTMLDivElement | null>(null);
   const scriptureStateRef = useRef<Scripture | null>(null);
   const scriptureSpeechRef = useRef("");
+  const scriptureCommandRef = useRef<{ text: string; timer: number } | null>(null);
   const songSpeechRef = useRef("");
   const songSlideIndexRef = useRef(0);
   const songStateRef = useRef<Song | null>(null);
@@ -231,6 +232,10 @@ export default function ProjectorPage() {
     setScripture(null);
     setLayout("sermon");
     scriptureStateRef.current = null;
+    if (scriptureCommandRef.current) {
+      window.clearTimeout(scriptureCommandRef.current.timer);
+      scriptureCommandRef.current = null;
+    }
     visibleVerseIndexRef.current = 0;
     setVisibleVerseIndex(0);
     projectedScriptureKeyRef.current = null;
@@ -272,6 +277,10 @@ export default function ProjectorPage() {
     if (projectedScriptureKeyRef.current === key) return;
     projectedScriptureKeyRef.current = key;
     scriptureStateRef.current = passage;
+    if (scriptureCommandRef.current) {
+      window.clearTimeout(scriptureCommandRef.current.timer);
+      scriptureCommandRef.current = null;
+    }
     clearSong();
     scriptureContinuationRef.current = null;
     scriptureSpeechRef.current = "";
@@ -325,6 +334,10 @@ export default function ProjectorPage() {
   const showScriptureVerse = useCallback((passage: Scripture, verseNumber: number) => {
     const verseIndex = passage.verses.findIndex((verse) => verse.verse_number === verseNumber);
     scriptureSpeechRef.current = "";
+    if (scriptureCommandRef.current) {
+      window.clearTimeout(scriptureCommandRef.current.timer);
+      scriptureCommandRef.current = null;
+    }
     scheduleScriptureClear();
     if (verseIndex >= 0) {
       scriptureContinuationRef.current = null;
@@ -518,7 +531,20 @@ export default function ProjectorPage() {
         const passage = scriptureStateRef.current;
         const index = visibleVerseIndexRef.current;
         const verse = passage?.verses[index];
-        const command = parseVerseNavigationCommand(event.data.payload);
+        const previousCommand = scriptureCommandRef.current;
+        if (previousCommand) window.clearTimeout(previousCommand.timer);
+        const commandText = `${previousCommand?.text ?? ""} ${event.data.payload}`
+          .trim()
+          .split(/\s+/)
+          .slice(-8)
+          .join(" ");
+        const commandTimer = window.setTimeout(() => {
+          if (scriptureCommandRef.current?.timer === commandTimer) {
+            scriptureCommandRef.current = null;
+          }
+        }, 2_500);
+        scriptureCommandRef.current = { text: commandText, timer: commandTimer };
+        const command = parseVerseNavigationCommand(commandText);
         if (passage && verse && command) {
           const targetVerse = command.type === "next"
             ? verse.verse_number + 1
@@ -691,6 +717,10 @@ export default function ProjectorPage() {
       if (scriptureClearTimerRef.current !== null) {
         window.clearTimeout(scriptureClearTimerRef.current);
         scriptureClearTimerRef.current = null;
+      }
+      if (scriptureCommandRef.current) {
+        window.clearTimeout(scriptureCommandRef.current.timer);
+        scriptureCommandRef.current = null;
       }
     };
   }, [receiveScripture, continueScripture, showScriptureVerse, clearScripture, clearSong, receiveSong, scheduleScriptureClear]);

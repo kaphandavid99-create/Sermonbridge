@@ -41,6 +41,9 @@ test("recognizes spoken next-verse commands", () => {
   assert.deepEqual(parseVerseNavigationCommand("Show me the next verse, please"), {
     type: "next",
   });
+  assert.deepEqual(parseVerseNavigationCommand("next vers"), {
+    type: "next",
+  });
   assert.deepEqual(parseVerseNavigationCommand("prochain verset"), {
     type: "next",
   });
