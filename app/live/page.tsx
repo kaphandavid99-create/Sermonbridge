@@ -30,6 +30,7 @@ type SpeechRecognitionLike = {
 type RecognitionConstructor = new () => SpeechRecognitionLike;
 
 const LIVE_SETTINGS_CHANGED_EVENT = "sermonbridge-live-settings-changed";
+const FINAL_TRANSCRIPT_MERGE_DELAY_MS = 500;
 
 function subscribeToLiveSettings(callback: () => void) {
   const onStorage = (event: StorageEvent) => {
@@ -747,7 +748,7 @@ export default function LivePage() {
                   pendingSegmentWritesRef.current = pendingSegmentWritesRef.current
                     .then(() => addSegment(pending.text, pending.language))
                     .catch(() => setStatus("A sermon update could not be saved"));
-                }, 80),
+                }, FINAL_TRANSCRIPT_MERGE_DELAY_MS),
               };
             } else {
               pendingFinalTranscriptRef.current = {
@@ -760,7 +761,7 @@ export default function LivePage() {
                   pendingSegmentWritesRef.current = pendingSegmentWritesRef.current
                     .then(() => addSegment(pending.text, pending.language))
                     .catch(() => setStatus("A sermon update could not be saved"));
-                }, 80),
+                }, FINAL_TRANSCRIPT_MERGE_DELAY_MS),
               };
             }
           } else {
