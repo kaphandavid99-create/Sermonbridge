@@ -1,4 +1,5 @@
 import http from "node:http";
+import os from "node:os";
 import next from "next";
 import { Server as SocketServer } from "socket.io";
 import { RemotePairingService } from "./lib/remote-pairing.mjs";
@@ -32,6 +33,22 @@ const allowedCommands = new Set([
 
 const pairingRequests = new Map();
 const commandWindows = new Map();
+
+function getLanPairBaseUrl(req) {
+  const requestUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  const requestHost = requestUrl.hostname;
+  if (requestHost !== "localhost" && requestHost !== "127.0.0.1" && requestHost !== "::1") {
+    return `${requestUrl.protocol}//${requestUrl.host}`;
+  }
+
+  const interfaces = os.networkInterfaces();
+  const lanAddress = Object.values(interfaces)
+    .flat()
+    .find((address) => address && address.family === "IPv4" && !address.internal)?.address;
+  return lanAddress
+    ? `http://${lanAddress}:${port}`
+    : requestUrl.origin;
+}
 
 function isRateLimited(map, key, limit, windowMs) {
   const now = Date.now();
@@ -108,6 +125,7 @@ const httpServer = http.createServer(async (req, res) => {
         pairingToken: created.pairingToken,
         pcSecret: created.pcSecret,
         expiresAt: created.expiresAt,
+        pairBaseUrl: getLanPairBaseUrl(req),
       });
     }
     if (req.method === "GET" && url.pathname === "/api/remote/status") {
@@ -144,7 +162,10 @@ const httpServer = http.createServer(async (req, res) => {
       if (!session) return sendJson(res, 401, { error: "Invalid or expired PC session credentials." });
       if (body.action === "new-pairing-token") {
         const pairingToken = pairing.createAdditionalPairingToken(session.id);
-        return sendJson(res, 200, { pairingToken });
+        return sendJson(res, 200, {
+          pairingToken,
+          pairBaseUrl: getLanPairBaseUrl(req),
+        });
       }
       return sendJson(res, 400, { error: "Unsupported PC action." });
     }

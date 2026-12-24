@@ -61,6 +61,16 @@ function shortName() {
   return "Mobile device";
 }
 
+function getPairingLink(baseUrl: unknown, data: { sessionId: string; pairingToken: string }) {
+  const fallback = typeof baseUrl === "string" && /^https?:\/\//.test(baseUrl)
+    ? baseUrl
+    : window.location.origin;
+  const url = new URL("/pair", fallback);
+  url.searchParams.set("remoteSession", data.sessionId);
+  url.searchParams.set("remoteToken", data.pairingToken);
+  return url.toString();
+}
+
 async function remoteApiRequest(path: string, credential: string, body: Record<string, unknown>) {
   const response = await fetch(path, {
     method: "POST",
@@ -115,6 +125,7 @@ export function RemoteControl() {
   const [error, setError] = useState("");
   const [scanOpen, setScanOpen] = useState(false);
   const [mobileStatus, setMobileStatus] = useState("Disconnected");
+  const [manualPairLink, setManualPairLink] = useState("");
   const [micActive, setMicActive] = useState(false);
   const [micMuted, setMicMuted] = useState(false);
   const socketRef = useRef<Socket | null>(null);
@@ -130,6 +141,7 @@ export function RemoteControl() {
   const hostedRelayRef = useRef<PubSubClient | null>(null);
   const hostedChannelsRef = useRef<Set<string>>(new Set());
   const pairingAttemptRef = useRef<Set<string>>(new Set());
+  const linkPairStartedRef = useRef(false);
   const suppressBroadcastRef = useRef<string[]>([]);
 
   const applyProjectorCommand = useCallback((command: RemoteCommand) => {
@@ -439,8 +451,11 @@ export function RemoteControl() {
             const result = await remoteApiRequest("/api/remote/action", credentials.pcSecret, {
               sessionId: credentials.sessionId,
               action: "new-pairing-token",
-            }) as { pairingToken: string };
-            const link = `${window.location.origin}/?remoteSession=${encodeURIComponent(credentials.sessionId)}&remoteToken=${encodeURIComponent(result.pairingToken)}`;
+            }) as { pairingToken: string; pairBaseUrl?: string };
+            const link = getPairingLink(result.pairBaseUrl, {
+              sessionId: credentials.sessionId,
+              pairingToken: result.pairingToken,
+            });
             setPairLink(link);
             setQrDataUrl(await QRCode.toDataURL(link, { width: 320, margin: 2 }));
             await connectPcSocket(credentials.sessionId, credentials.pcSecret);
@@ -453,11 +468,19 @@ export function RemoteControl() {
         }
       }
       const response = await fetch("/api/remote/session", { method: "POST" });
-      const data = await response.json();
+      const data = await response.json() as {
+        sessionId: string;
+        pcSecret: string;
+        pairingToken: string;
+        pairBaseUrl?: string;
+      };
       if (!response.ok) throw new Error("We couldn't prepare the connection.");
       localStorage.setItem(PC_CREDENTIALS_KEY, JSON.stringify({ sessionId: data.sessionId, pcSecret: data.pcSecret }));
       pcCredentialsRef.current = { sessionId: data.sessionId, pcSecret: data.pcSecret };
-      const link = `${window.location.origin}/?remoteSession=${encodeURIComponent(data.sessionId)}&remoteToken=${encodeURIComponent(data.pairingToken)}`;
+      const link = getPairingLink(data.pairBaseUrl, {
+        sessionId: data.sessionId,
+        pairingToken: data.pairingToken,
+      });
       setPairLink(link);
       setQrDataUrl(await QRCode.toDataURL(link, { width: 320, margin: 2 }));
       setStatus("Waiting for connection");
@@ -479,8 +502,11 @@ export function RemoteControl() {
         const result = await remoteApiRequest("/api/remote/action", credentials.pcSecret, {
           sessionId: credentials.sessionId,
           action: "new-pairing-token",
-        }) as { pairingToken: string };
-        const link = `${window.location.origin}/?remoteSession=${encodeURIComponent(credentials.sessionId)}&remoteToken=${encodeURIComponent(result.pairingToken)}`;
+        }) as { pairingToken: string; pairBaseUrl?: string };
+        const link = getPairingLink(result.pairBaseUrl, {
+          sessionId: credentials.sessionId,
+          pairingToken: result.pairingToken,
+        });
         setPairLink(link);
         setQrDataUrl(await QRCode.toDataURL(link, { width: 320, margin: 2 }));
       }
@@ -508,10 +534,18 @@ export function RemoteControl() {
         sessionId: credentials.sessionId,
         action,
         ...(deviceId ? { deviceId } : {}),
-      }) as { devices?: RemoteDevice[]; pairingToken?: string; expiresAt?: number };
+      }) as {
+        devices?: RemoteDevice[];
+        pairingToken?: string;
+        expiresAt?: number;
+        pairBaseUrl?: string;
+      };
       if (result.devices) setDevices(result.devices);
       if (result.pairingToken) {
-        const link = `${window.location.origin}/?remoteSession=${encodeURIComponent(credentials.sessionId)}&remoteToken=${encodeURIComponent(result.pairingToken)}`;
+        const link = getPairingLink(result.pairBaseUrl, {
+          sessionId: credentials.sessionId,
+          pairingToken: result.pairingToken,
+        });
         setPairLink(link);
         setQrDataUrl(await QRCode.toDataURL(link, { width: 320, margin: 2 }));
       }
@@ -725,14 +759,14 @@ export function RemoteControl() {
   }, [applyProjectorCommand, connectHostedPhone, stopPhoneMicrophone]);
 
   useEffect(() => {
-    if (desktop) return;
+    if (linkPairStartedRef.current) return;
     const params = new URLSearchParams(window.location.search);
     const sessionId = params.get("remoteSession");
     const token = params.get("remoteToken");
     if (!sessionId || !token) return;
-    const timer = window.setTimeout(() => void connectPhoneFromLink(sessionId, token), 0);
-    return () => window.clearTimeout(timer);
-  }, [desktop, connectPhoneFromLink]);
+    linkPairStartedRef.current = true;
+    void connectPhoneFromLink(sessionId, token);
+  }, [connectPhoneFromLink]);
 
   useEffect(() => {
     if (desktop) return;
@@ -786,6 +820,7 @@ export function RemoteControl() {
   }, [desktop, applyProjectorCommand, connectHostedPhone, stopPhoneMicrophone]);
 
   const openScanner = useCallback(async () => {
+    setManualPairLink("");
     setScanOpen(true);
     setError("");
   }, []);
@@ -814,8 +849,17 @@ export function RemoteControl() {
       const scanner = new Html5Qrcode("sermonbridge-qr-reader");
       scanRef.current = scanner;
       try {
+        let cameraId: string | undefined;
+        try {
+          const cameras = await Html5Qrcode.getCameras();
+          cameraId = cameras.find((camera) =>
+            /back|rear|environment/i.test(`${camera.label} ${camera.id}`),
+          )?.id ?? cameras[0]?.id;
+        } catch {
+          cameraId = undefined;
+        }
         await scanner.start(
-          { facingMode: "environment" },
+          cameraId ? { deviceId: { exact: cameraId } } : { facingMode: "environment" },
           { fps: 10, qrbox: { width: 240, height: 240 } },
           async (text) => {
             try {
@@ -1049,11 +1093,9 @@ export function RemoteControl() {
                     <PhoneOff className="h-4 w-4" /> Disconnect all
                   </button>
                 )}
-                {USE_HOSTED_RELAY && (
-                  <button type="button" onClick={refreshPairingCode} className="mt-3 block h-9 rounded-lg border border-[var(--app-border)] px-3 text-xs font-semibold">
-                    Create a code for another phone
-                  </button>
-                )}
+                <button type="button" onClick={refreshPairingCode} className="mt-3 block h-9 rounded-lg border border-[var(--app-border)] px-3 text-xs font-semibold">
+                  Create a code for another phone
+                </button>
               </div>
             </div>
             {pairLink && <details className="mt-4 text-[10px] text-[var(--app-muted)]"><summary>Pairing link</summary><p className="mt-2 break-all">{pairLink}</p></details>}
@@ -1069,6 +1111,37 @@ export function RemoteControl() {
               <button type="button" onClick={closeScanner} aria-label="Close scanner" className="grid h-9 w-9 place-items-center rounded-full border"><X className="h-4 w-4" /></button>
             </div>
             <div id="sermonbridge-qr-reader" className="mt-3 min-h-[260px] overflow-hidden rounded-xl" />
+            <div className="mt-3">
+              <label className="block text-xs font-semibold text-slate-600">
+                Or paste the connection link
+                <input
+                  value={manualPairLink}
+                  onChange={(event) => setManualPairLink(event.target.value)}
+                  placeholder="Paste the Sermon Bridge connection link"
+                  className="mt-2 h-11 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={!manualPairLink.trim()}
+                onClick={() => {
+                  try {
+                    const url = new URL(manualPairLink.trim());
+                    const sessionId = url.searchParams.get("remoteSession");
+                    const token = url.searchParams.get("remoteToken");
+                    if (!sessionId || !token) throw new Error("Invalid pairing link");
+                    setScanOpen(false);
+                    void stopScanner();
+                    void connectPhoneFromLink(sessionId, token);
+                  } catch {
+                    setError("We couldn't read the connection link.");
+                  }
+                }}
+                className="mt-2 h-10 w-full rounded-lg bg-[#17352b] text-xs font-semibold text-white disabled:opacity-50"
+              >
+                Connect
+              </button>
+            </div>
             {error && <p role="alert" className="mt-3 text-xs text-red-700">{error}</p>}
           </div>
         </div>
