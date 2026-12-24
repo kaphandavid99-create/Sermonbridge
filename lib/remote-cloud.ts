@@ -1,12 +1,11 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
 import {
   createHttpClient,
   type CapabilityOp,
   type PubSubHttpClient,
 } from "@ably/pubsub-server";
 import { isRemoteCommand, remoteEventsChannel, remoteSignalChannel } from "@/lib/remote-protocol";
+import { getNeonClient, neonRows, type NeonClient } from "@/lib/neon-storage";
 
 const PAIRING_TOKEN_TTL_SECONDS = 5 * 60;
 const UNUSED_SESSION_TTL_SECONDS = 10 * 60;
@@ -20,6 +19,7 @@ type Session = {
   createdAt: number;
   expiresAt: number;
   closed: boolean;
+  state: Record<string, unknown>;
 };
 
 export type RemoteDevice = {
@@ -37,19 +37,15 @@ export class RemoteHttpError extends Error {
   }
 }
 
-let redisClient: Redis | null = null;
 let ablyClient: PubSubHttpClient | null = null;
-let sessionLimiter: Ratelimit | null = null;
-let pairingLimiter: Ratelimit | null = null;
-let commandLimiter: Ratelimit | null = null;
 
-function getRedis() {
-  if (redisClient) return redisClient;
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token) throw new RemoteHttpError("Remote pairing requires Upstash Redis environment variables.", 503);
-  redisClient = new Redis({ url, token });
-  return redisClient;
+async function getSql(): Promise<NeonClient> {
+  try {
+    return await getNeonClient();
+  } catch (error) {
+    console.error("Could not initialize Neon for remote pairing.", error);
+    throw new RemoteHttpError("Remote pairing storage is temporarily unavailable.", 503);
+  }
 }
 
 function getAbly() {
@@ -59,45 +55,6 @@ function getAbly() {
   ablyClient = createHttpClient({ key });
   return ablyClient;
 }
-
-function getPairingLimiter() {
-  if (!pairingLimiter) {
-    pairingLimiter = new Ratelimit({
-      redis: getRedis(),
-      limiter: Ratelimit.slidingWindow(10, "1 m"),
-      prefix: "sermonbridge:remote:pair-limit",
-    });
-  }
-  return pairingLimiter;
-}
-
-function getSessionLimiter() {
-  if (!sessionLimiter) {
-    sessionLimiter = new Ratelimit({
-      redis: getRedis(),
-      limiter: Ratelimit.slidingWindow(5, "1 m"),
-      prefix: "sermonbridge:remote:session-limit",
-    });
-  }
-  return sessionLimiter;
-}
-
-function getCommandLimiter() {
-  if (!commandLimiter) {
-    commandLimiter = new Ratelimit({
-      redis: getRedis(),
-      limiter: Ratelimit.slidingWindow(30, "1 s"),
-      prefix: "sermonbridge:remote:command-limit",
-    });
-  }
-  return commandLimiter;
-}
-
-const sessionKey = (id: string) => `sermonbridge:remote:session:${id}`;
-const devicesKey = (id: string) => `sermonbridge:remote:devices:${id}`;
-const deviceKey = (sessionId: string, id: string) => `sermonbridge:remote:device:${sessionId}:${id}`;
-const stateKey = (id: string) => `sermonbridge:remote:state:${id}`;
-const pairingKey = (token: string) => `sermonbridge:remote:pair:${hash(token)}`;
 
 function hash(value: string) {
   return createHash("sha256").update(value).digest("hex");
@@ -109,67 +66,113 @@ function secretsMatch(expectedHash: string, supplied: string) {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
-function parseRedisJson(value: unknown) {
-  if (!value) return null;
-  if (typeof value !== "string") return value;
-  try {
-    return JSON.parse(value) as unknown;
-  } catch (error) {
-    console.error("Could not parse JSON data from Redis.", error);
-    throw new RemoteHttpError("Remote data is invalid.", 500);
-  }
-}
+type SessionRow = {
+  session_id: string;
+  pc_secret_hash: string;
+  created_at: number | string;
+  expires_at: number | string;
+  closed: boolean;
+  state: unknown;
+};
 
-function parseSession(value: unknown) {
-  const parsed = parseRedisJson(value);
-  if (!parsed) return null;
-  if (
-    typeof parsed !== "object" ||
-    !("id" in parsed) ||
-    !("pcSecretHash" in parsed) ||
-    !("expiresAt" in parsed)
-  ) {
+type DeviceRow = {
+  session_id: string;
+  device_id: string;
+  key_hash: string;
+  name: string;
+  status: RemoteDevice["status"];
+  connected_at: number | string | null;
+  created_at: number | string;
+};
+
+function mapSession(row: SessionRow): Session {
+  const parsedState = typeof row.state === "string" ? JSON.parse(row.state) as unknown : row.state;
+  if (!parsedState || typeof parsedState !== "object" || Array.isArray(parsedState)) {
     throw new RemoteHttpError("Remote session data is invalid.", 500);
   }
-  return parsed as Session;
+  return {
+    id: row.session_id,
+    pcSecretHash: row.pc_secret_hash,
+    createdAt: Number(row.created_at),
+    expiresAt: Number(row.expires_at),
+    closed: row.closed,
+    state: parsedState as Record<string, unknown>,
+  };
+}
+
+function mapDevice(row: DeviceRow): RemoteDevice {
+  return {
+    id: row.device_id,
+    keyHash: row.key_hash,
+    name: row.name,
+    status: row.status,
+    connectedAt: row.connected_at === null ? null : Number(row.connected_at),
+    createdAt: Number(row.created_at),
+  };
+}
+
+async function consumeRateLimit(
+  sql: NeonClient,
+  scope: string,
+  subject: string,
+  limit: number,
+  windowMs: number,
+) {
+  const now = Date.now();
+  const windowStart = Math.floor(now / windowMs) * windowMs;
+  const expiresAt = windowStart + windowMs * 2;
+  const rows = neonRows<{ request_count: number }>(await sql`
+    WITH expired AS (
+      DELETE FROM sermonbridge_remote_rate_limits
+      WHERE expires_at <= ${now}
+      RETURNING 1
+    )
+    INSERT INTO sermonbridge_remote_rate_limits
+      (scope, subject_hash, window_start, request_count, expires_at)
+    VALUES (${scope}, ${hash(subject)}, ${windowStart}, 1, ${expiresAt})
+    ON CONFLICT (scope, subject_hash, window_start) DO UPDATE SET
+      request_count = sermonbridge_remote_rate_limits.request_count + 1,
+      expires_at = EXCLUDED.expires_at
+    RETURNING request_count
+  `);
+  return Number(rows[0]?.request_count ?? limit + 1) <= limit;
+}
+
+async function cleanupExpiredPairingData(sql: NeonClient, now: number) {
+  await sql`DELETE FROM sermonbridge_remote_sessions WHERE expires_at <= ${now}`;
+  await sql`DELETE FROM sermonbridge_remote_pairing_tokens WHERE expires_at <= ${now}`;
 }
 
 async function readSession(id: string) {
-  const redis = getRedis();
-  const session = parseSession(await redis.get<unknown>(sessionKey(id)));
-  if (!session) return null;
-  if (session.closed || session.expiresAt <= Date.now()) {
-    await redis.del(sessionKey(id));
-    return null;
-  }
-  return session;
-}
-
-async function saveSession(session: Session, ttlSeconds: number) {
-  await getRedis().set(sessionKey(session.id), JSON.stringify(session), { ex: ttlSeconds });
+  const sql = await getSql();
+  const rows = neonRows<SessionRow>(await sql`
+    SELECT session_id, pc_secret_hash, created_at, expires_at, closed, state
+    FROM sermonbridge_remote_sessions
+    WHERE session_id = ${id} AND closed = FALSE AND expires_at > ${Date.now()}
+  `);
+  return rows[0] ? mapSession(rows[0]) : null;
 }
 
 async function readDevice(sessionId: string, id: string) {
-  const value = await getRedis().get<unknown>(deviceKey(sessionId, id));
-  if (!value) return null;
-  try {
-    const device = parseRedisJson(value);
-    if (!device || typeof device !== "object") {
-      throw new Error("Device JSON is not an object.");
-    }
-    return device as RemoteDevice;
-  } catch (error) {
-    console.error("Could not parse remote device from Redis.", error);
-    throw new RemoteHttpError("Remote device data is invalid.", 500);
-  }
+  const sql = await getSql();
+  const rows = neonRows<DeviceRow>(await sql`
+    SELECT session_id, device_id, key_hash, name, status, connected_at, created_at
+    FROM sermonbridge_remote_devices
+    WHERE session_id = ${sessionId} AND device_id = ${id}
+  `);
+  return rows[0] ? mapDevice(rows[0]) : null;
 }
 
 async function listDevices(sessionId: string) {
-  const redis = getRedis();
-  const ids = await redis.smembers<string[]>(devicesKey(sessionId));
-  const devices = await Promise.all(ids.map((id) => readDevice(sessionId, id)));
-  return devices
-    .filter((device): device is RemoteDevice => Boolean(device))
+  const sql = await getSql();
+  const rows = neonRows<DeviceRow>(await sql`
+    SELECT session_id, device_id, key_hash, name, status, connected_at, created_at
+    FROM sermonbridge_remote_devices
+    WHERE session_id = ${sessionId}
+    ORDER BY created_at, device_id
+  `);
+  return rows
+    .map(mapDevice)
     .map((device) => ({
       id: device.id,
       name: device.name,
@@ -196,30 +199,49 @@ export function readBearer(request: Request) {
 }
 
 export async function createRemoteSession(sourceIp: string) {
-  const rate = await getSessionLimiter().limit(sourceIp);
-  if (!rate.success) throw new RemoteHttpError("Too many pairing sessions. Try again later.", 429);
-  const redis = getRedis();
+  const sql = await getSql();
+  if (!(await consumeRateLimit(sql, "session", sourceIp, 5, 60_000))) {
+    throw new RemoteHttpError("Too many pairing sessions. Try again later.", 429);
+  }
+  const now = Date.now();
+  await cleanupExpiredPairingData(sql, now);
   const id = randomUUID();
   const pairingToken = randomBytes(32).toString("base64url");
   const pcSecret = randomBytes(32).toString("base64url");
-  const now = Date.now();
   const session: Session = {
     id,
     pcSecretHash: hash(pcSecret),
     createdAt: now,
     expiresAt: now + UNUSED_SESSION_TTL_SECONDS * 1000,
     closed: false,
+    state: {},
   };
-  await redis.set(pairingKey(pairingToken), id, { ex: PAIRING_TOKEN_TTL_SECONDS });
-  await saveSession(session, UNUSED_SESSION_TTL_SECONDS);
+  const created = neonRows<{ session_id: string }>(await sql`
+    WITH new_session AS (
+      INSERT INTO sermonbridge_remote_sessions
+        (session_id, pc_secret_hash, created_at, expires_at, closed)
+      VALUES (${session.id}, ${session.pcSecretHash}, ${session.createdAt}, ${session.expiresAt}, FALSE)
+      RETURNING session_id
+    )
+    INSERT INTO sermonbridge_remote_pairing_tokens (token_hash, session_id, expires_at)
+    SELECT ${hash(pairingToken)}, session_id, ${now + PAIRING_TOKEN_TTL_SECONDS * 1000}
+    FROM new_session
+    RETURNING session_id
+  `);
+  if (!created.length) throw new RemoteHttpError("Could not create a pairing session.", 503);
   return { sessionId: id, pairingToken, pcSecret, expiresAt: session.expiresAt };
 }
 
 export async function createAdditionalPairingToken(sessionId: string, pcSecret: string) {
   const session = await requirePc(sessionId, pcSecret);
   const token = randomBytes(32).toString("base64url");
-  await getRedis().set(pairingKey(token), session.id, { ex: PAIRING_TOKEN_TTL_SECONDS });
-  return { pairingToken: token, expiresAt: Date.now() + PAIRING_TOKEN_TTL_SECONDS * 1000 };
+  const expiresAt = Date.now() + PAIRING_TOKEN_TTL_SECONDS * 1000;
+  const sql = await getSql();
+  await sql`
+    INSERT INTO sermonbridge_remote_pairing_tokens (token_hash, session_id, expires_at)
+    VALUES (${hash(token)}, ${session.id}, ${expiresAt})
+  `;
+  return { pairingToken: token, expiresAt };
 }
 
 export async function pairRemoteDevice(input: {
@@ -228,11 +250,17 @@ export async function pairRemoteDevice(input: {
   deviceName: string;
   sourceIp: string;
 }) {
-  const rate = await getPairingLimiter().limit(input.sourceIp);
-  if (!rate.success) throw new RemoteHttpError("Too many pairing requests. Try again later.", 429);
-  const redis = getRedis();
-  const consumedSessionId = await redis.getdel<string>(pairingKey(input.token));
-  if (!consumedSessionId || consumedSessionId !== input.sessionId) {
+  const sql = await getSql();
+  if (!(await consumeRateLimit(sql, "pair", input.sourceIp, 10, 60_000))) {
+    throw new RemoteHttpError("Too many pairing requests. Try again later.", 429);
+  }
+  const now = Date.now();
+  const consumed = neonRows<{ session_id: string }>(await sql`
+    DELETE FROM sermonbridge_remote_pairing_tokens
+    WHERE token_hash = ${hash(input.token)} AND expires_at > ${now}
+    RETURNING session_id
+  `);
+  if (!consumed[0] || consumed[0].session_id !== input.sessionId) {
     throw new RemoteHttpError("Invalid, expired, or already-used pairing token.", 400);
   }
   const session = await readSession(input.sessionId);
@@ -245,19 +273,25 @@ export async function pairRemoteDevice(input: {
     name: input.deviceName.trim().slice(0, 60) || "Mobile device",
     status: "awaiting_approval",
     connectedAt: null,
-    createdAt: Date.now(),
+    createdAt: now,
   };
-  session.expiresAt = Date.now() + ACTIVE_SESSION_TTL_SECONDS * 1000;
-  await saveSession(session, ACTIVE_SESSION_TTL_SECONDS);
-  await redis.set(deviceKeyValue(session.id, deviceId), JSON.stringify(device), { ex: ACTIVE_SESSION_TTL_SECONDS });
-  await redis.sadd(devicesKey(session.id), deviceId);
-  await redis.expire(devicesKey(session.id), ACTIVE_SESSION_TTL_SECONDS);
+  const expiresAt = now + ACTIVE_SESSION_TTL_SECONDS * 1000;
+  const inserted = neonRows<{ device_id: string }>(await sql`
+    WITH active_session AS (
+      UPDATE sermonbridge_remote_sessions
+      SET expires_at = ${expiresAt}
+      WHERE session_id = ${session.id} AND closed = FALSE AND expires_at > ${now}
+      RETURNING session_id
+    )
+    INSERT INTO sermonbridge_remote_devices
+      (session_id, device_id, key_hash, name, status, connected_at, created_at)
+    SELECT session_id, ${deviceId}, ${device.keyHash}, ${device.name}, ${device.status}, NULL, ${device.createdAt}
+    FROM active_session
+    RETURNING device_id
+  `);
+  if (!inserted.length) throw new RemoteHttpError("Pairing session has expired.", 410);
   const devices = await publishDevices(session.id);
   return { sessionId: session.id, deviceId, deviceKey, status: device.status, devices };
-}
-
-function deviceKeyValue(sessionId: string, id: string) {
-  return deviceKey(sessionId, id);
 }
 
 async function requirePc(sessionId: string, pcSecret: string) {
@@ -289,23 +323,21 @@ export async function getRemoteStatus(input: {
   const session = await readSession(input.sessionId);
   if (!session) throw new RemoteHttpError("Pairing session not found or expired.", 404);
   let phoneDevice: RemoteDevice | null = null;
-  if (input.role === "pc") await requirePc(input.sessionId, input.credential);
-  else if (!input.deviceId) throw new RemoteHttpError("Device identifier is required.", 400);
+  if (input.role === "pc") {
+    if (!secretsMatch(session.pcSecretHash, input.credential)) {
+      throw new RemoteHttpError("Invalid or expired PC session credentials.", 401);
+    }
+  } else if (!input.deviceId) throw new RemoteHttpError("Device identifier is required.", 400);
   else {
-    const authorized = await requireDevice(input.sessionId, input.deviceId, input.credential, true);
-    phoneDevice = authorized.device;
-  }
-
-  const redis = getRedis();
-  const rawState = await redis.hgetall<Record<string, unknown>>(stateKey(session.id));
-  const state: Record<string, unknown> = {};
-  for (const [type, payload] of Object.entries(rawState || {})) {
-    try {
-      state[type] = parseRedisJson(payload);
-    } catch (error) {
-      console.error("Could not parse a stored remote projection state value.", error);
+    phoneDevice = await readDevice(input.sessionId, input.deviceId);
+    if (!phoneDevice || !secretsMatch(phoneDevice.keyHash, input.credential)) {
+      throw new RemoteHttpError("Invalid or expired mobile device credentials.", 401);
+    }
+    if (phoneDevice.status !== "connected" && phoneDevice.status !== "awaiting_approval") {
+      throw new RemoteHttpError("This device is not approved or has been disconnected.", 403);
     }
   }
+
   return {
     status: "active",
     expiresAt: session.expiresAt,
@@ -314,7 +346,7 @@ export async function getRemoteStatus(input: {
       : phoneDevice
         ? [{ id: phoneDevice.id, name: phoneDevice.name, status: phoneDevice.status, connectedAt: phoneDevice.connectedAt, createdAt: phoneDevice.createdAt }]
         : [],
-    state: input.role === "pc" ? state : {},
+    state: input.role === "pc" ? session.state : {},
   };
 }
 
@@ -325,7 +357,7 @@ export async function performPcAction(input: {
   deviceId?: string;
 }) {
   const session = await requirePc(input.sessionId, input.pcSecret);
-  const redis = getRedis();
+  const sql = await getSql();
   let devices: Array<Omit<RemoteDevice, "keyHash">>;
 
   if (input.action === "new-pairing-token") {
@@ -334,44 +366,49 @@ export async function performPcAction(input: {
   }
   if (input.action === "approve" || input.action === "disconnect-device") {
     if (!input.deviceId) throw new RemoteHttpError("Device identifier is required.", 400);
-    const device = await readDevice(session.id, input.deviceId);
-    if (!device) throw new RemoteHttpError("Device not found.", 404);
-    device.status = input.action === "approve" ? "connected" : "disconnected";
-    if (input.action === "approve") device.connectedAt = Date.now();
-    await redis.set(deviceKeyValue(session.id, device.id), JSON.stringify(device), { ex: ACTIVE_SESSION_TTL_SECONDS });
+    const now = Date.now();
+    const updated = neonRows<{ device_id: string }>(await sql`
+      UPDATE sermonbridge_remote_devices
+      SET status = ${input.action === "approve" ? "connected" : "disconnected"},
+          connected_at = CASE WHEN ${input.action === "approve"} THEN ${now} ELSE connected_at END
+      WHERE session_id = ${session.id} AND device_id = ${input.deviceId}
+      RETURNING device_id
+    `);
+    if (!updated.length) throw new RemoteHttpError("Device not found.", 404);
     await publish(session.id, input.action === "approve" ? "remote:approved" : "remote:disconnected", {
-      deviceId: device.id,
+      deviceId: input.deviceId,
     });
     devices = await publishDevices(session.id);
     return { devices };
   }
   if (input.action === "disconnect-all") {
-    const ids = await redis.smembers<string[]>(devicesKey(session.id));
-    await Promise.all(ids.map(async (id) => {
-      const device = await readDevice(session.id, id);
-      if (!device) return;
-      device.status = "disconnected";
-      await redis.set(deviceKeyValue(session.id, id), JSON.stringify(device), { ex: ACTIVE_SESSION_TTL_SECONDS });
-    }));
+    await sql`
+      UPDATE sermonbridge_remote_devices
+      SET status = 'disconnected'
+      WHERE session_id = ${session.id}
+    `;
     await publish(session.id, "remote:disconnected", { all: true });
     devices = await publishDevices(session.id);
     return { devices };
   }
   if (input.action === "delete-device") {
     if (!input.deviceId) throw new RemoteHttpError("Device identifier is required.", 400);
-    const device = await readDevice(session.id, input.deviceId);
-    if (!device) throw new RemoteHttpError("Device not found.", 404);
-    await Promise.all([
-      redis.del(deviceKeyValue(session.id, device.id)),
-      redis.srem(devicesKey(session.id), device.id),
-    ]);
-    await publish(session.id, "remote:devices", await listDevices(session.id));
-    return { devices: await listDevices(session.id) };
+    const deleted = neonRows<{ device_id: string }>(await sql`
+      DELETE FROM sermonbridge_remote_devices
+      WHERE session_id = ${session.id} AND device_id = ${input.deviceId}
+      RETURNING device_id
+    `);
+    if (!deleted.length) throw new RemoteHttpError("Device not found.", 404);
+    devices = await listDevices(session.id);
+    await publish(session.id, "remote:devices", devices);
+    return { devices };
   }
   if (input.action === "close") {
-    session.closed = true;
-    session.expiresAt = Date.now();
-    await saveSession(session, 60);
+    await sql`
+      UPDATE sermonbridge_remote_sessions
+      SET closed = TRUE, expires_at = ${Date.now() + 60_000}
+      WHERE session_id = ${session.id}
+    `;
     await publish(session.id, "remote:closed", {});
     return { devices: await listDevices(session.id) };
   }
@@ -384,8 +421,12 @@ export async function disconnectRemoteDevice(input: {
   deviceKey: string;
 }) {
   const { session, device } = await requireDevice(input.sessionId, input.deviceId, input.deviceKey, true);
-  device.status = "disconnected";
-  await getRedis().set(deviceKeyValue(session.id, device.id), JSON.stringify(device), { ex: ACTIVE_SESSION_TTL_SECONDS });
+  const sql = await getSql();
+  await sql`
+    UPDATE sermonbridge_remote_devices
+    SET status = 'disconnected'
+    WHERE session_id = ${session.id} AND device_id = ${device.id}
+  `;
   await publish(session.id, "remote:disconnected", { deviceId: device.id });
   return { devices: await publishDevices(session.id) };
 }
@@ -472,12 +513,16 @@ export async function postRemoteCommand(input: {
   if (!isRemoteCommand(input.command) || JSON.stringify(input.command).length > MAX_REQUEST_BYTES) {
     throw new RemoteHttpError("Invalid remote command.", 400);
   }
-  const rate = await getCommandLimiter().limit(`${session.id}:${actorId}`);
-  if (!rate.success) throw new RemoteHttpError("Too many remote commands.", 429);
+  const sql = await getSql();
+  if (!(await consumeRateLimit(sql, "command", `${session.id}:${actorId}`, 30, 1_000))) {
+    throw new RemoteHttpError("Too many remote commands.", 429);
+  }
   const command = input.command;
-  const redis = getRedis();
-  await redis.hset(stateKey(session.id), { [command.type]: JSON.stringify(command.payload ?? null) });
-  await redis.expire(stateKey(session.id), ACTIVE_SESSION_TTL_SECONDS);
+  await sql`
+    UPDATE sermonbridge_remote_sessions
+    SET state = jsonb_set(state, ARRAY[${command.type}]::text[], ${JSON.stringify(command.payload ?? null)}::jsonb, TRUE)
+    WHERE session_id = ${session.id}
+  `;
   await publish(session.id, "remote:command", { ...command, deviceId: actorId, sequence: Date.now() });
   return { accepted: true };
 }

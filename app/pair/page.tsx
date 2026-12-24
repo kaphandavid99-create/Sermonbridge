@@ -75,6 +75,7 @@ export default function PairPage() {
         setStatus("Waiting for approval on the PC...");
 
         const deadline = Date.now() + 10 * 60 * 1000;
+        let approvalAttempts = 0;
         const checkStatus = async () => {
           if (!active) return;
           if (Date.now() > deadline) {
@@ -101,7 +102,9 @@ export default function PairPage() {
           } catch {
             setStatus("Waiting for approval...");
           }
-          timer = window.setTimeout(() => void checkStatus(), 800);
+          const delay = Math.min(8_000, 1_000 * 2 ** Math.min(approvalAttempts, 3));
+          approvalAttempts += 1;
+          timer = window.setTimeout(() => void checkStatus(), delay);
         };
         await checkStatus();
       } catch (caught) {

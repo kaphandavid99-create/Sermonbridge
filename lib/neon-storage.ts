@@ -2,7 +2,7 @@ import { neon } from "@neondatabase/serverless";
 import type Database from "better-sqlite3";
 import { getDatabase } from "./database";
 
-type NeonClient = ReturnType<typeof neon>;
+export type NeonClient = ReturnType<typeof neon>;
 type QueueItem = { id: number; entity_type: string; entity_id: string; operation: string };
 type LocalSession = {
   public_id: string;
@@ -84,6 +84,20 @@ export async function getNeonStorage(): Promise<NeonClient | null> {
   return client;
 }
 
+export async function getNeonClient(): Promise<NeonClient> {
+  const connectionString = process.env.NEON_DATABASE_URL;
+  if (!connectionString) throw new Error("NEON_DATABASE_URL is required for persistent storage.");
+  client ??= neon(connectionString);
+  if (!schemaPromise) {
+    schemaPromise = initializeCloudSchema(client).catch((error: unknown) => {
+      schemaPromise = null;
+      throw error;
+    });
+  }
+  await schemaPromise;
+  return client;
+}
+
 async function initializeCloudSchema(sql: NeonClient) {
   await sql`CREATE TABLE IF NOT EXISTS sermonbridge_sessions (
     public_id UUID PRIMARY KEY,
@@ -145,6 +159,43 @@ async function initializeCloudSchema(sql: NeonClient) {
     content TEXT NOT NULL,
     PRIMARY KEY (abbreviation, book_number, chapter_number, verse_number)
   )`;
+  await sql`CREATE TABLE IF NOT EXISTS sermonbridge_remote_sessions (
+    session_id UUID PRIMARY KEY,
+    pc_secret_hash TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    expires_at BIGINT NOT NULL,
+    closed BOOLEAN NOT NULL DEFAULT FALSE,
+    state JSONB NOT NULL DEFAULT '{}'::jsonb
+  )`;
+  await sql`CREATE INDEX IF NOT EXISTS sermonbridge_remote_sessions_expiry_idx
+    ON sermonbridge_remote_sessions (expires_at)`;
+  await sql`CREATE TABLE IF NOT EXISTS sermonbridge_remote_pairing_tokens (
+    token_hash TEXT PRIMARY KEY,
+    session_id UUID NOT NULL REFERENCES sermonbridge_remote_sessions(session_id) ON DELETE CASCADE,
+    expires_at BIGINT NOT NULL
+  )`;
+  await sql`CREATE INDEX IF NOT EXISTS sermonbridge_remote_pairing_tokens_expiry_idx
+    ON sermonbridge_remote_pairing_tokens (expires_at)`;
+  await sql`CREATE TABLE IF NOT EXISTS sermonbridge_remote_devices (
+    session_id UUID NOT NULL REFERENCES sermonbridge_remote_sessions(session_id) ON DELETE CASCADE,
+    device_id UUID NOT NULL,
+    key_hash TEXT NOT NULL,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('awaiting_approval', 'connected', 'disconnected')),
+    connected_at BIGINT,
+    created_at BIGINT NOT NULL,
+    PRIMARY KEY (session_id, device_id)
+  )`;
+  await sql`CREATE TABLE IF NOT EXISTS sermonbridge_remote_rate_limits (
+    scope TEXT NOT NULL,
+    subject_hash TEXT NOT NULL,
+    window_start BIGINT NOT NULL,
+    request_count INTEGER NOT NULL,
+    expires_at BIGINT NOT NULL,
+    PRIMARY KEY (scope, subject_hash, window_start)
+  )`;
+  await sql`CREATE INDEX IF NOT EXISTS sermonbridge_remote_rate_limits_expiry_idx
+    ON sermonbridge_remote_rate_limits (expires_at)`;
 }
 
 export async function listCloudMedia(sql: NeonClient) {

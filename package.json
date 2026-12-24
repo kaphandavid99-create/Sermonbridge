@@ -21,8 +21,6 @@
     "@aws-sdk/s3-request-presigner": "^3.1194.0",
     "@neondatabase/serverless": "^1.2.2",
     "@tauri-apps/api": "^2.13.0",
-    "@upstash/ratelimit": "^2.2.4",
-    "@upstash/redis": "^1.41.1",
     "better-sqlite3": "^13.2.0",
     "framer-motion": "^15.0.3",
     "html5-qrcode": "^2.3.9",

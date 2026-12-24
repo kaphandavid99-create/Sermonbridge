@@ -688,12 +688,17 @@ export function RemoteControl() {
       cleanUrl.searchParams.delete("remoteToken");
       window.history.replaceState({}, "", cleanUrl);
       const deadline = Date.now() + 10 * 60 * 1000;
-      const scheduleApprovalCheck = () => window.setTimeout(() => {
-        void waitForApproval().catch((caught: unknown) => {
-          setMobileStatus("Connection error");
-          setError("We couldn't check the connection status.");
-        });
-      }, 800);
+      let approvalAttempts = 0;
+      const scheduleApprovalCheck = () => {
+        const delay = Math.min(8_000, 1_000 * 2 ** Math.min(approvalAttempts, 3));
+        approvalAttempts += 1;
+        return window.setTimeout(() => {
+          void waitForApproval().catch((caught: unknown) => {
+            setMobileStatus("Connection error");
+            setError("We couldn't check the connection status.");
+          });
+        }, delay);
+      };
       const waitForApproval = async () => {
         if (Date.now() > deadline) {
           setMobileStatus("Session expired");
