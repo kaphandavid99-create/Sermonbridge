@@ -221,7 +221,7 @@ export function MediaLibrary() {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-5">
-      <section className="relative isolate flex flex-col gap-4 overflow-hidden rounded-2xl bg-[#17352b] p-5 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-7">
+      <section className="relative isolate flex flex-col gap-4 overflow-hidden rounded-2xl bg-[#f7f5ea] p-5 text-[#26392e] shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-7">
         <Image
           src="/sermon-worship-hero.jpg"
           alt=""
@@ -230,13 +230,13 @@ export function MediaLibrary() {
           sizes="(max-width: 640px) 100vw, 1152px"
           className="object-cover object-center"
         />
-        <div aria-hidden="true" className="absolute inset-0 z-10 bg-gradient-to-r from-[#10251e]/95 via-[#10251e]/85 to-[#10251e]/60" />
+        <div aria-hidden="true" className="absolute inset-0 z-10 bg-gradient-to-r from-[#f7f5ea]/95 via-[#f7f5ea]/82 to-[#f7f5ea]/42" />
         <div className="relative z-20">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#d6bd86]">Platform media</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#9b7d4a]">Platform media</p>
           <h2 className="mt-2 text-2xl font-semibold">Media Library</h2>
-          <p className="mt-1 text-sm text-white">Upload images and videos, then send them to the projector.</p>
+          <p className="mt-1 text-sm text-[#516055]">Upload images and videos, then send them to the projector.</p>
         </div>
-        <button type="button" onClick={clearProjection} className="relative z-20 min-h-10 rounded-lg border border-[#ffffff]/60 bg-[#ffffff]/10 px-4 text-xs font-semibold text-white transition hover:bg-[#ffffff]/20">
+        <button type="button" onClick={clearProjection} className="relative z-20 min-h-10 rounded-lg border border-[#26392e]/25 bg-white/50 px-4 text-xs font-semibold text-[#26392e] transition hover:bg-white/80">
           Clear projector
         </button>
       </section>
