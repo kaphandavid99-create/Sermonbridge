@@ -4,8 +4,9 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import {
-  getNextVerseReference,
+  getVerseReference,
   hasHeardVerseEnding,
+  parseVerseNavigationCommand,
 } from "@/lib/scripture-progression.mjs";
 import {
   buildSongSlides,
@@ -283,11 +284,11 @@ export default function ProjectorPage() {
     scheduleScriptureClear();
   }, [clearSong, scheduleScriptureClear]);
   const continueScripture = useCallback(async (passage: Scripture, verseNumber: number) => {
-    const nextReference = getNextVerseReference(passage.reference.normalized, verseNumber);
+    const verseReference = getVerseReference(passage.reference.normalized, verseNumber);
     const lookupVersion = passage.lookupVersion
       ?? localStorage.getItem("setting-bible-version")
       ?? passage.translation;
-    if (!nextReference || !lookupVersion) return;
+    if (!verseReference || !lookupVersion) return;
 
     const requestKey = `${JSON.stringify(passage)}:${verseNumber}`;
     if (scriptureContinuationRef.current === requestKey) return;
@@ -296,28 +297,44 @@ export default function ProjectorPage() {
 
     try {
       const response = await fetch(
-        `/api/bible/search?q=${encodeURIComponent(nextReference)}&version=${encodeURIComponent(lookupVersion)}&includeQuotations=false`,
+        `/api/bible/search?q=${encodeURIComponent(verseReference)}&version=${encodeURIComponent(lookupVersion)}&includeQuotations=false`,
       );
       const data = await response.json() as {
         error?: string;
         matches?: unknown[];
       };
-      if (!response.ok) throw new Error("We couldn't open the next Bible passage.");
+      if (!response.ok) throw new Error("We couldn't open the requested Bible verse.");
       const match = data.matches?.find((candidate) =>
-        isScripture(candidate) && candidate.verses.some((verse) => verse.verse_number === verseNumber + 1),
+        isScripture(candidate) && candidate.verses.some((verse) => verse.verse_number === verseNumber),
       );
-      if (!match || !isScripture(match)) throw new Error("The next scripture verse was not found.");
-      if (scriptureStateRef.current !== passage) return;
+      if (!match || !isScripture(match)) throw new Error("The requested scripture verse was not found.");
+      if (
+        scriptureStateRef.current !== passage ||
+        scriptureContinuationRef.current !== requestKey
+      ) return;
       receiveScripture({ ...match, lookupVersion });
     } catch (error) {
-      console.error("Could not automatically continue the projected scripture.", error);
-      setScriptureProjectionError("The next verse could not be loaded.");
+      console.error("Could not load the requested projected scripture verse.", error);
+      setScriptureProjectionError("The requested scripture verse could not be loaded.");
     } finally {
       if (scriptureContinuationRef.current === requestKey) {
         scriptureContinuationRef.current = null;
       }
     }
   }, [receiveScripture]);
+  const showScriptureVerse = useCallback((passage: Scripture, verseNumber: number) => {
+    const verseIndex = passage.verses.findIndex((verse) => verse.verse_number === verseNumber);
+    scriptureSpeechRef.current = "";
+    scheduleScriptureClear();
+    if (verseIndex >= 0) {
+      scriptureContinuationRef.current = null;
+      visibleVerseIndexRef.current = verseIndex;
+      setVisibleVerseIndex(verseIndex);
+      setScriptureProjectionError("");
+      return;
+    }
+    void continueScripture(passage, verseNumber);
+  }, [continueScripture, scheduleScriptureClear]);
 
   useEffect(() => {
     if (projectedMedia?.kind !== "video") return;
@@ -501,6 +518,18 @@ export default function ProjectorPage() {
         const passage = scriptureStateRef.current;
         const index = visibleVerseIndexRef.current;
         const verse = passage?.verses[index];
+        const command = parseVerseNavigationCommand(event.data.payload);
+        if (passage && verse && command) {
+          const targetVerse = command.type === "next"
+            ? verse.verse_number + 1
+            : typeof command.verseNumber === "number"
+              ? command.verseNumber
+              : null;
+          if (targetVerse !== null) {
+            showScriptureVerse(passage, targetVerse);
+            return;
+          }
+        }
         scriptureSpeechRef.current = `${scriptureSpeechRef.current} ${event.data.payload}`
           .trim()
           .slice(-600);
@@ -512,7 +541,7 @@ export default function ProjectorPage() {
             setVisibleVerseIndex(nextIndex);
             scriptureSpeechRef.current = "";
           } else {
-            void continueScripture(passage, verse.verse_number);
+            void continueScripture(passage, verse.verse_number + 1);
           }
         }
       }
@@ -664,7 +693,7 @@ export default function ProjectorPage() {
         scriptureClearTimerRef.current = null;
       }
     };
-  }, [receiveScripture, continueScripture, clearScripture, clearSong, receiveSong, scheduleScriptureClear]);
+  }, [receiveScripture, continueScripture, showScriptureVerse, clearScripture, clearSong, receiveSong, scheduleScriptureClear]);
 
   useEffect(() => {
     const feed = feedRef.current;
