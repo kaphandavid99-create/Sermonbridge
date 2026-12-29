@@ -516,7 +516,7 @@ export default function SongsPage() {
                     <span>
                       <span className="block">Auto-advance from microphone</span>
                       <span className="mt-1 block text-[10px] font-normal opacity-70">
-                        {songAutoAdvance ? "Listening for the next lyrics" : "Manual slide control"}
+                        {songAutoAdvance ? "Listening for lyrics on any slide" : "Manual slide control"}
                       </span>
                     </span>
                     <span className={`h-2.5 w-2.5 rounded-full ${songAutoAdvance ? "bg-emerald-500" : "bg-slate-400"}`} />

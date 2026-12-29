@@ -74,10 +74,15 @@ test("detects the next song slide with tolerant speech matching", () => {
   ), false);
 });
 
-test("does not auto-advance from short or incidental phrases", () => {
-  assert.equal(hasHeardSongSlide("the preacher says praise the Lord", ["Praise the Lord"]), false);
+test("matches an exact lyric word without requiring an English phrase", () => {
+  assert.equal(hasHeardSongSlide("the choir sings amani", ["Amani"]), true);
+  assert.equal(hasHeardSongSlide("the choir sings amani", ["Amani ni zawadi"]), true);
+});
+
+test("does not auto-advance when speech has no lyric word or matching phrase", () => {
+  assert.equal(hasHeardSongSlide("the preacher speaks today", ["Praise the Lord"]), false);
   assert.equal(hasHeardSongSlide(
-    "the sermon says the Lord is good",
+    "the sermon says the sky is blue",
     ["The Lord is good all the time"],
   ), false);
 });
@@ -86,6 +91,13 @@ test("recognizes a distinctive longer lyric phrase", () => {
   assert.equal(hasHeardSongSlide(
     "we sing amazing grace how sweet the sound",
     ["Amazing grace how sweet the sound", "That saved a wretch like me"],
+  ), true);
+});
+
+test("matches lyrics from anywhere on a slide", () => {
+  assert.equal(hasHeardSongSlide(
+    "we sing i give you all my praise",
+    ["O Lord prepare my heart", "I give you all my praise"],
   ), true);
 });
 
@@ -100,4 +112,29 @@ test("finds a later song section when the choir skips a slide", () => {
     slides,
     0,
   ), 2);
+});
+
+test("finds a matching slide before the current slide after the song repeats", () => {
+  const slides = [
+    { lines: ["Amazing grace how sweet the sound"] },
+    { lines: ["My chains are gone"] },
+    { lines: ["Praise the Lord praise the Lord"] },
+  ];
+  assert.equal(findSongSlideIndexForSpeech(
+    "amazing grace how sweet the sound",
+    slides,
+    2,
+  ), 0);
+});
+
+test("does not reselect the currently projected slide", () => {
+  const slides = [
+    { lines: ["Amazing grace how sweet the sound"] },
+    { lines: ["My chains are gone"] },
+  ];
+  assert.equal(findSongSlideIndexForSpeech(
+    "amazing grace how sweet the sound",
+    slides,
+    0,
+  ), -1);
 });

@@ -640,8 +640,6 @@ export default function LivePage() {
     url.searchParams.set("model", "nova-3");
     url.searchParams.set("language", sourceMode === "fr" ? "fr" : sourceMode === "en" ? "en-US" : "multi");
     if (sourceMode === "auto") {
-      url.searchParams.append("language_hint", "en");
-      url.searchParams.append("language_hint", "fr");
       url.searchParams.set("detect_language", "true");
       url.searchParams.set("language", "multi");
     } else {
@@ -1330,12 +1328,15 @@ export default function LivePage() {
               setStatus("Source language changed. Start listening again.");
             }
           }} className="h-10 min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-xs sm:h-9">
-            <option value="auto">Detect English or French</option><option value="en">English source</option><option value="fr">French source</option>
+            <option value="auto">Auto-detect supported language</option><option value="en">English source</option><option value="fr">French source</option>
           </select>
           <select value={targetMode} onChange={(event) => setTargetModeOverride(event.target.value)} className="h-10 min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-xs sm:h-9">
             <option value="opposite">Automatic two-way (EN ↔ FR)</option><option value="fr">French only</option><option value="en">English only</option>
           </select>
         </div>
+        <p className="mt-2 text-[11px] text-slate-500">
+          For song lyrics in other languages, choose Deepgram in Settings and keep source language on Auto-detect. Language availability depends on the transcription model.
+        </p>
       </div>
       </ScrollReveal>
 
